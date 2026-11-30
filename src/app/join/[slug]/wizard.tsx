@@ -436,7 +436,7 @@ export function JoinWizard({
                   packageName={pkg.name}
                   year={pkg.cycle_year}
                   holder={values.full_name}
-                  monthlyKobo={pkg.monthly_amount_kobo}
+                  readyMonth={lastMonth}
                   collectAt={point?.name}
                 />
                 {receipt}
@@ -943,9 +943,10 @@ export function JoinWizard({
                 packageName={pkg.name}
                 year={pkg.cycle_year}
                 holder={values.full_name}
-                monthlyKobo={pkg.monthly_amount_kobo}
+                readyMonth={lastMonth}
                 collectAt={point?.name}
                 sheen={step}
+                priority
               />
             </div>
             <p className="px-1 text-center text-xs text-ink-400">Your account number arrives the moment your first payment clears.</p>

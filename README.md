@@ -93,7 +93,7 @@ pnpm create-owner owner@example.com "Owner Name" "a-strong-password"
 
 **Two front doors, two sessions.** The team signs in at **`/admin`**: signed out, it shows the back-office sign-in (customer accounts are turned away there); signed in, the owner sees the executive brief and staff see the command centre. Customers sign in at **`/login`** (team accounts are turned away there). Each door keeps its own session cookie (`lux-team-auth` for `/admin` and `/api/admin`, `lux-customer-auth` for everything else; see `src/lib/supabase/doors.ts`), so a team member and a customer can be signed in on the same browser at once. Signing out of one door leaves the other signed in. Reset and invite links sign the account in at its own door.
 
-**Look.** The dashboards and both sign-in pages use their own theme (`data-theme="app"` in `globals.css`): cool neutrals, the brand green and a leaf accent, with blue for what's due and orange for warnings. The public website keeps its warm paper and gold.
+**Look.** The dashboards and both sign-in pages use their own theme (`data-theme="app"` in `globals.css`): cool neutrals, the brand green and a leaf accent, with blue for what's due and orange for warnings. The public website keeps its warm paper and gold. Website photography (market staples and Nigerian dishes) lives in `src/assets/food/` and is listed in `src/lib/food-photos.ts`; every photo is from Unsplash under the Unsplash License. The savings card (`src/components/onboarding/account-card.tsx`) appears on the homepage, in sign-up and in the welcome after the first payment. A square logo for Paystack's checkout is at `public/brand/luxuriate-logo-square.png`.
 
 Invite staff from **Admin → Staff**; they get an email to set their password, then sign in at `/admin`.
 

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LogoFull } from "@/components/ui/logo";
+import { PhotoTrio } from "@/components/marketing/food-visuals";
 import { PantryStage } from "@/components/three/pantry-stage";
 import { getCatalog, getCollectionPoints, getPublicSettings } from "@/lib/data/catalog";
 import { monthName, naira, whatsappLink } from "@/lib/format";
@@ -118,6 +119,9 @@ export default async function AboutPage() {
               and a dashboard that shows each customer exactly where they stand.
             </p>
           </div>
+        </div>
+        <div className="mx-auto mt-16 max-w-[77.5rem] px-4 pb-10 sm:mt-20 sm:px-6 lg:px-8">
+          <PhotoTrio />
         </div>
       </section>
 

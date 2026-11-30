@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { ArrowRight, Check, Copy, Download, ShoppingBasket } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { PackagesButton, PackagesTrigger } from "@/components/marketing/package-browser";
-import { DashboardMockup } from "@/components/marketing/dashboard-mockup";
-import { HeroStage } from "@/components/three/hero-stage";
-import { Monogram3D } from "@/components/three/monogram-3d";
+import Image from "next/image";
+import { HeroCollage, MarketBand, PantryStrip } from "@/components/marketing/food-visuals";
 import { PantryStage } from "@/components/three/pantry-stage";
+import { FOOD } from "@/lib/food-photos";
 import { THEME_STYLES } from "@/lib/constants";
 import { getCatalog, getCollectionPoints } from "@/lib/data/catalog";
 import { monthName, naira, nairaShort } from "@/lib/format";
@@ -81,17 +80,30 @@ export default async function HomePage() {
               )}
             </div>
 
-            <div className="relative mb-6 h-[clamp(29rem,116vw,38rem)] lg:mb-0 lg:h-auto">
-              <HeroStage className="absolute -left-[8em] top-1/2 h-[64em] w-[78em] -translate-y-1/2 animate-[fade-in_1.2s_var(--ease-out-soft)_both] text-[clamp(8px,1.02vw,15px)] lg:-left-[3em] lg:top-[50%]">
-                <DashboardMockup />
-              </HeroStage>
+            <div className="relative pb-10 lg:pb-0">
+              <HeroCollage
+                packageName={featured?.name ?? "Gold"}
+                year={year ?? new Date().getFullYear() + 1}
+                monthlyKobo={featured?.monthly_amount_kobo ?? 2_250_000}
+                readyMonth={featured ? addMonths(featured.start_month, featured.duration_months - 1) : undefined}
+              />
               <p className="sr-only">
-                A preview of the customer dashboard: the next payment date, how much has been paid, progress through the twelve
-                months and recent receipts.
+                Rice, pepper, tomatoes and beans from the market, with a Luxuriate savings card showing a customer&apos;s account number.
               </p>
             </div>
           </div>
         </div>
+      </section>
+
+      {/* ─── In every box ─────────────────────────────────────── */}
+      <section aria-labelledby="in-every-box" className="pb-4 pt-10 sm:pt-16">
+        <div className="mx-auto mb-8 flex max-w-[77.5rem] flex-wrap items-end justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <h2 id="in-every-box" className="text-[clamp(1.6rem,2.6vw,2.1rem)] font-bold leading-tight tracking-[-0.035em] text-ink-950">
+            The staples your kitchen runs on<span className="text-honey-500">.</span>
+          </h2>
+          <p className="max-w-sm text-[0.9375rem] leading-relaxed text-ink-500">Rice, beans, tubers, pepper, oil and more, bought in bulk and packed for you.</p>
+        </div>
+        <PantryStrip />
       </section>
 
       {/* ─── Who we are ───────────────────────────────────────── */}
@@ -132,6 +144,9 @@ export default async function HomePage() {
               </div>
             ))}
           </dl>
+        </div>
+        <div className="mx-auto mt-16 max-w-[77.5rem] px-4 sm:mt-20 sm:px-6 lg:px-8">
+          <MarketBand />
         </div>
       </section>
 
@@ -352,7 +367,7 @@ export default async function HomePage() {
               Start with {naira(fee)} and your first month.
             </h2>
             <p className="mt-5 max-w-md text-[1.0625rem] leading-[1.7] text-ink-300">
-              Registration takes about five minutes on your phone. Your customer ID arrives by email as soon as your first payment
+              Opening your account takes about three minutes on your phone. Your customer ID arrives by email as soon as your first payment
               is confirmed.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-x-7 gap-y-4">
@@ -365,10 +380,10 @@ export default async function HomePage() {
             </div>
           </div>
           <div className="relative min-h-[20rem] sm:min-h-[24rem]">
-            <div aria-hidden className="absolute bottom-[12%] left-1/2 h-8 w-[46%] -translate-x-1/2 rounded-[50%] bg-[radial-gradient(closest-side,rgb(0_0_0/0.45),transparent)] blur-[2px]" />
-            <Monogram3D tone="light" className="absolute inset-0" />
-            <p className="pointer-events-none absolute bottom-5 right-6 font-mono text-[0.625rem] uppercase tracking-[0.16em] text-ink-500">
-              Drag to turn
+            <Image src={FOOD.jollof.src} alt={FOOD.jollof.alt} fill sizes="(min-width: 1024px) 34rem, 100vw" placeholder="blur" className="object-cover object-[50%_45%]" />
+            <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-night-2 from-0% via-night-2/25 via-25% to-transparent to-60% lg:bg-gradient-to-r" />
+            <p className="absolute bottom-5 right-6 rounded-full bg-black/35 px-3 py-1 font-mono text-[0.625rem] uppercase tracking-[0.16em] text-white/85 backdrop-blur">
+              The end of the year tastes like this
             </p>
           </div>
         </div>

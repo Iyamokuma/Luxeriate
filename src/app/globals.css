@@ -197,6 +197,11 @@
     from { opacity: 0; transform: translateY(28px) rotate(-4deg) scale(0.96); }
     to { opacity: 1; transform: translateY(0) rotate(0) scale(1); }
   }
+  --animate-marquee: marquee 70s linear infinite;
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

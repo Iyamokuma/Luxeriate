@@ -97,7 +97,8 @@ export function PaymentFeedback({ account }: { account: Account }) {
                   year={a.year}
                   holder={a.fullName}
                   code={a.customerCode}
-                  monthlyKobo={a.monthlyKobo}
+                  readyMonth={a.lastMonth}
+                  collectAt={a.collectAt}
                   sheen="open"
                   compact
                   className="ring-1 ring-white/10"
