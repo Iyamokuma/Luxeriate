@@ -14,7 +14,7 @@ Customers choose a foodstuff package, register, pay monthly contributions throug
 | All packages and how to join each one | The packages popup (`src/components/marketing/package-browser.tsx`), opened from the header, the hero, the package tiles or any link to `/#choose` (`/#choose-gold` preselects a package). For the chosen package it shows today's payment (including any months already due), the monthly amount and due day, the final month, the items and any savings return, with a button straight into registration |
 | About page | `/about` |
 | Package page (items, period, total, savings return shown apart) | `/packages/[slug]` |
-| Three-step registration | `/join/[slug]` (details → review → password, terms and payment) |
+| Guided account opening | `/join/[slug]`: five short chapters (you → home and collection point → emergency contact and referral → your plan → password, terms and payment). A savings card fills in beside the form as the customer types, a returning visitor picks up where they left off, email typos and the nearest hub are suggested, and a `?ref=CODE` link pre-fills the referral code. After the first payment the dashboard opens with the card showing their new account number and what happens next |
 | First payment = registration fee + first month | Computed by the database (`prepare_payment`), never by the browser |
 | Customer ID on confirmed payment (`LUX-2027-000001`) | `finalize_payment` in the database |
 | Monthly reminders | `/api/cron/reminders`, run daily |
@@ -195,7 +195,7 @@ src/
   app/
     (marketing)/   homepage, package pages, terms
     (auth)/        login, forgot / reset password
-    join/          three-step registration and first payment
+    join/          guided account opening and first payment
     dashboard/     customer area
     admin/         back office (one folder per section, server actions in admin/actions)
     api/           Paystack webhook, payment verification, receipts, exports, cron

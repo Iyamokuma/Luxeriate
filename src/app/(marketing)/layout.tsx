@@ -1,6 +1,7 @@
 import { SiteHeader } from "@/components/marketing/site-header";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { PackageBrowser } from "@/components/marketing/package-browser";
+import { RefCapture } from "@/components/marketing/ref-capture";
 import { getCatalog, getCollectionPoints } from "@/lib/data/catalog";
 
 export default function MarketingLayout({ children }: LayoutProps<"/">) {
@@ -10,6 +11,7 @@ export default function MarketingLayout({ children }: LayoutProps<"/">) {
       <main className="flex-1">{children}</main>
       <SiteFooter />
       <Packages />
+      <RefCapture />
     </div>
   );
 }

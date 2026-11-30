@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 
 export function ReferralShare({ code, siteUrl, compact }: { code: string; siteUrl: string; compact?: boolean }) {
-  const text = `I save for my foodstuff monthly with Luxuriate Foodstuff. Join with my referral code ${code}: ${siteUrl}`;
+  const text = `I save for my foodstuff monthly with Luxuriate Foodstuff. Join with my referral code ${code}: ${siteUrl}/?ref=${code}`;
   return (
     <div className={compact ? "flex flex-wrap gap-2" : "flex flex-col gap-2 sm:flex-row"}>
       <CopyButton value={code} label="Copy code" />

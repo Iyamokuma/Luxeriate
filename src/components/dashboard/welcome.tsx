@@ -3,14 +3,29 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { Check } from "lucide-react";
+import { ArrowRight, CalendarClock, Check, MapPin, MessageCircle, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { ArcsMotif } from "@/components/ui/logo";
+import { AccountCard } from "@/components/onboarding/account-card";
+import { formatDate, formatMonth, naira } from "@/lib/format";
 
-/** Celebrates activation / completion and confirms payments after checkout. */
-export function PaymentFeedback({ customerCode, referralCode, packageName }: { customerCode?: string | null; referralCode?: string | null; packageName?: string }) {
+type Account = {
+  name: string;
+  fullName: string;
+  packageName: string;
+  year: number;
+  customerCode: string | null;
+  referralCode: string | null;
+  monthlyKobo: number;
+  nextDue: string | null;
+  collectAt: string | null;
+  lastMonth: string;
+  siteUrl: string;
+};
+
+/** Opens the account with a short, warm welcome, and confirms payments after checkout. */
+export function PaymentFeedback({ account }: { account: Account }) {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -51,45 +66,111 @@ export function PaymentFeedback({ customerCode, referralCode, packageName }: { c
     router.replace(pathname, { scroll: false });
   };
 
+  const a = account;
+  const share = a.referralCode
+    ? `I save for my foodstuff monthly with Luxuriate Foodstuff. Join with my code ${a.referralCode}: ${a.siteUrl}/?ref=${a.referralCode}`
+    : "";
+
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
-      <DialogContent size="sm" className="overflow-hidden">
-        <div className="relative bg-forest-800 px-6 pb-10 pt-12 text-center text-cream">
-          <ArcsMotif className="absolute left-1/2 top-1/2 h-64 -translate-x-1/2 -translate-y-1/2 text-leaf-300/25" />
-          <span className="relative mx-auto flex size-16 animate-scale-in items-center justify-center rounded-full bg-leaf-300 text-forest-900 shadow-lift">
-            <Check className="size-8" strokeWidth={3} />
-          </span>
-          <DialogTitle className="relative mt-6 text-3xl text-cream">{completed ? "Every month is paid!" : "Welcome to Luxuriate"}</DialogTitle>
-          <DialogDescription className="relative mt-2 text-forest-100/80">
-            {completed
-              ? "Congratulations. We'll let you know as your package is prepared."
-              : `Your ${packageName ?? ""} package is active. A confirmation is on its way to your email.`}
-          </DialogDescription>
-        </div>
-        <div className="space-y-3 p-6">
-          {customerCode && (
-            <div className="flex items-center justify-between rounded-2xl border border-line bg-white px-4 py-3">
-              <div>
-                <p className="text-xs text-ink-400">Your customer ID</p>
-                <p className="font-mono text-base font-semibold tracking-wide text-ink-900">{customerCode}</p>
+      <DialogContent size="sm" className="border-night bg-night p-0 [&>button:last-child]:text-ink-300 [&>button:last-child:hover]:bg-white/10 [&>button:last-child:hover]:text-cream">
+        {completed ? (
+          <div className="px-6 pb-10 pt-12 text-center text-cream">
+            <span className="mx-auto flex size-16 animate-scale-in items-center justify-center rounded-full bg-leaf-300 text-forest-950 shadow-lift">
+              <Check className="size-8" strokeWidth={3} />
+            </span>
+            <DialogTitle className="mt-6 text-3xl text-cream">Every month is paid!</DialogTitle>
+            <DialogDescription className="mt-2 text-ink-300">
+              Congratulations, {a.name}. We&apos;ll let you know as your package is prepared.
+            </DialogDescription>
+            <Button variant="leaf" size="lg" className="mt-8" onClick={close}>
+              Back to my account
+            </Button>
+          </div>
+        ) : (
+          <>
+            <div className="relative overflow-hidden px-6 pb-7 pt-8 text-cream">
+              <div aria-hidden className="pointer-events-none absolute -top-24 left-1/2 size-72 -translate-x-1/2 rounded-full bg-leaf-300/20 blur-3xl" />
+              <div className="relative mx-auto max-w-[20rem] animate-rise">
+                <AccountCard
+                  packageName={a.packageName}
+                  year={a.year}
+                  holder={a.fullName}
+                  code={a.customerCode}
+                  monthlyKobo={a.monthlyKobo}
+                  sheen="open"
+                  compact
+                  className="ring-1 ring-white/10"
+                />
               </div>
-              <CopyButton value={customerCode} iconOnly variant="ghost" label="Copy customer ID" />
-            </div>
-          )}
-          {referralCode && !completed && (
-            <div className="flex items-center justify-between rounded-2xl border border-line bg-white px-4 py-3">
-              <div>
-                <p className="text-xs text-ink-400">Your referral code</p>
-                <p className="font-mono text-base font-semibold tracking-wide text-ink-900">{referralCode}</p>
+              <div className="relative mt-6 text-center">
+                <p className="inline-flex items-center gap-1.5 rounded-full bg-leaf-300/15 px-2.5 py-1 text-xs font-semibold text-leaf-200">
+                  <Check className="size-3" strokeWidth={3} /> Payment confirmed
+                </p>
+                <DialogTitle className="mt-3 text-[1.75rem] leading-tight text-cream">Your account is open, {a.name}.</DialogTitle>
+                <DialogDescription className="mt-1.5 text-sm text-ink-300">
+                  Your receipt and login details are on their way to your email.
+                </DialogDescription>
               </div>
-              <CopyButton value={referralCode} iconOnly variant="ghost" label="Copy referral code" />
             </div>
-          )}
-          <Button block size="lg" onClick={close}>
-            Go to my dashboard
-          </Button>
-        </div>
+
+            <div className="space-y-5 bg-cream p-6">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-400">What happens next</p>
+                <ol className="mt-3 space-y-3.5">
+                  <Next icon={CalendarClock} title={a.nextDue ? `Next: ${naira(a.monthlyKobo)} by ${formatDate(a.nextDue)}` : "You're paid up for now"}>
+                    We&apos;ll email a reminder a few days before.
+                  </Next>
+                  <Next icon={Receipt} title="Watch your balance grow">
+                    Every payment shows on your account with a PDF receipt.
+                  </Next>
+                  <Next icon={MapPin} title={a.collectAt ? `Collect at ${a.collectAt}` : "Collect your package"}>
+                    After your final month, {formatMonth(a.lastMonth)}.
+                  </Next>
+                </ol>
+              </div>
+
+              {a.referralCode && (
+                <div className="rounded-2xl border border-line bg-paper p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs text-ink-500">Your referral code</p>
+                      <p className="font-mono text-base font-semibold tracking-wider text-ink-900">{a.referralCode}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <CopyButton value={a.referralCode} iconOnly variant="ghost" label="Copy referral code" />
+                      <Button asChild variant="secondary" size="sm">
+                        <a href={`https://wa.me/?text=${encodeURIComponent(share)}`} target="_blank" rel="noreferrer">
+                          <MessageCircle className="text-[#25D366]" /> Share
+                        </a>
+                      </Button>
+                    </div>
+                  </div>
+                  <p className="mt-2 text-xs text-ink-500">Friends who join with it are linked to you. Luxuriate rewards top referrers.</p>
+                </div>
+              )}
+
+              <Button block size="lg" onClick={close}>
+                Take me to my account <ArrowRight />
+              </Button>
+            </div>
+          </>
+        )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function Next({ icon: Icon, title, children }: { icon: React.ComponentType<{ className?: string }>; title: string; children: React.ReactNode }) {
+  return (
+    <li className="flex gap-3">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-forest-50 text-forest-700 ring-1 ring-inset ring-forest-100">
+        <Icon className="size-4" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-ink-900">{title}</p>
+        <p className="text-[0.8125rem] text-ink-500">{children}</p>
+      </div>
+    </li>
   );
 }

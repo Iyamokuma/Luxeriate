@@ -96,7 +96,21 @@ export function DashboardOverview({
 
   return (
     <div className="space-y-6 sm:space-y-7">
-      <PaymentFeedback customerCode={e.customer_code} referralCode={e.referral_code} packageName={e.package_name} />
+      <PaymentFeedback
+        account={{
+          name,
+          fullName: e.full_name,
+          packageName: e.package_name,
+          year: e.cycle_year,
+          customerCode: e.customer_code,
+          referralCode: e.referral_code,
+          monthlyKobo: e.monthly_amount_kobo,
+          nextDue: e.next_due_date,
+          collectAt: e.collection_point_name,
+          lastMonth,
+          siteUrl: env.siteUrl,
+        }}
+      />
 
       <PlanHero name={name} enrollments={enrollments} e={e} installments={installments} standing={s} record={record} payParam={payParam} />
 
