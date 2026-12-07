@@ -34,7 +34,7 @@ async function main() {
 
   const { error } = await admin.from("profiles").update({ role: "owner", full_name: name, is_active: true }).eq("id", userId!);
   if (error) throw error;
-  console.log(`✓ ${name} is now an owner. Sign in at /login to open the back office.`);
+  console.log(`✓ ${name} is now an owner (super admin). Sign in at /admin to open the back office.`);
 }
 
 main().catch((e) => {
