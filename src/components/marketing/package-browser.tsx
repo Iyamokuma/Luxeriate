@@ -227,6 +227,16 @@ function PackagePanel({ pkg, hubs, onClose }: { pkg: PackageWithItems; hubs: num
   const remaining = n - firstMonths;
   const nextMonth = addMonths(pkg.start_month, firstMonths);
   const closed = !pkg.is_open || elapsed > n;
+  // the registration fee can be paid on its own, with the months paid later from the dashboard
+  const regOnly = fee > 0 && remaining > 0;
+  const dueNowLabel =
+    firstMonths === 1 ? (
+      <>your first month ({formatMonth(pkg.start_month)}, {naira(monthly)})</>
+    ) : (
+      <>
+        the {firstMonths} months already due ({formatMonth(pkg.start_month, "short")} to {formatMonth(addMonths(pkg.start_month, firstMonths - 1), "short")})
+      </>
+    );
 
   const steps: { title: string; body: React.ReactNode }[] = [
     {
@@ -238,23 +248,33 @@ function PackagePanel({ pkg, hubs, onClose }: { pkg: PackageWithItems; hubs: num
         </>
       ),
     },
-    {
-      title: `Pay ${naira(firstPayment)} today`,
-      body: (
-        <>
-          That&apos;s the {naira(fee)} one-time registration fee plus{" "}
-          {firstMonths === 1 ? (
-            <>your first month ({formatMonth(pkg.start_month)})</>
-          ) : (
+    regOnly
+      ? {
+          title: `Register for ${naira(fee)}`,
+          body: (
             <>
-              {firstMonths} months already due ({formatMonth(pkg.start_month, "short")} to {formatMonth(addMonths(pkg.start_month, firstMonths - 1), "short")}),{" "}
-              {naira(monthly)} each
+              The one-time registration fee opens your account. Add {dueNowLabel} at the same time, or pay it later from your dashboard. Pay by
+              card, bank transfer or USSD on Paystack&apos;s secure checkout.
             </>
-          )}
-          . Pay by card, bank transfer or USSD on Paystack&apos;s secure checkout.
-        </>
-      ),
-    },
+          ),
+        }
+      : {
+          title: `Pay ${naira(firstPayment)} today`,
+          body: (
+            <>
+              That&apos;s the {naira(fee)} one-time registration fee plus{" "}
+              {firstMonths === 1 ? (
+                <>your first month ({formatMonth(pkg.start_month)})</>
+              ) : (
+                <>
+                  {firstMonths} months already due ({formatMonth(pkg.start_month, "short")} to{" "}
+                  {formatMonth(addMonths(pkg.start_month, firstMonths - 1), "short")}), {naira(monthly)} each
+                </>
+              )}
+              . Pay by card, bank transfer or USSD on Paystack&apos;s secure checkout.
+            </>
+          ),
+        },
     {
       title: "Get your customer ID",
       body: <>As soon as Paystack confirms your payment, we email your receipt and your Luxuriate customer ID. Your dashboard opens straight away.</>,
@@ -262,7 +282,12 @@ function PackagePanel({ pkg, hubs, onClose }: { pkg: PackageWithItems; hubs: num
     remaining > 0
       ? {
           title: `Pay ${naira(monthly)} a month`,
-          body: (
+          body: regOnly ? (
+            <>
+              {n} payments, due by the {ordinal(pkg.due_day)} of each month from {formatMonth(pkg.start_month)} to {formatMonth(end)}. We email a
+              reminder before each due date, and you can pay ahead any time.
+            </>
+          ) : (
             <>
               {remaining} more {remaining === 1 ? "payment" : "payments"}, due by the {ordinal(pkg.due_day)} of each month from{" "}
               {formatMonth(nextMonth)} to {formatMonth(end)}. We email a reminder before each due date, and you can pay ahead any time.
@@ -314,7 +339,9 @@ function PackagePanel({ pkg, hubs, onClose }: { pkg: PackageWithItems; hubs: num
           <dl className="mt-7 grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-ink-900/[0.08] ring-1 ring-ink-900/[0.08] sm:grid-cols-4">
             {[
               { k: "Monthly", v: naira(monthly), sub: `${n} payments` },
-              { k: "Pay today", v: naira(firstPayment), sub: `${naira(fee)} + ${firstMonths === 1 ? "month 1" : `${firstMonths} months`}`, hi: true },
+              regOnly
+                ? { k: "Start from", v: naira(fee), sub: `or ${naira(firstPayment)} with ${firstMonths === 1 ? "month 1" : `${firstMonths} months`}`, hi: true }
+                : { k: "Pay today", v: naira(firstPayment), sub: `${naira(fee)} + ${firstMonths === 1 ? "month 1" : `${firstMonths} months`}`, hi: true },
               { k: "Total contributions", v: naira(monthly * n), sub: `${formatMonth(pkg.start_month, "short")} – ${formatMonth(end, "short")}` },
               pkg.savings_return_kobo > 0
                 ? { k: "Savings return", v: naira(pkg.savings_return_kobo), sub: "paid back to you" }
@@ -380,6 +407,11 @@ function PackagePanel({ pkg, hubs, onClose }: { pkg: PackageWithItems; hubs: num
       <div className="flex flex-col gap-3 border-t border-ink-900/[0.08] bg-paper/90 px-5 py-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-10">
         {closed ? (
           <p className="text-[0.875rem] text-ink-500">Registration for this package is closed for the {pkg.cycle_year} cycle.</p>
+        ) : regOnly ? (
+          <p className="text-[0.8125rem] text-ink-500">
+            Register today for <span className="font-mono font-medium text-ink-950">{naira(fee)}</span>, then{" "}
+            <span className="font-mono font-medium text-ink-950">{naira(monthly)}</span> a month.
+          </p>
         ) : (
           <p className="text-[0.8125rem] text-ink-500">
             You&apos;ll pay <span className="font-mono font-medium text-ink-950">{naira(firstPayment)}</span> today, then{" "}

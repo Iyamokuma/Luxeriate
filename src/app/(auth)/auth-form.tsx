@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight, CircleAlert, Eye, EyeOff, MailCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, CircleAlert, Eye, EyeOff, LockKeyhole, MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { requestPasswordReset, signIn, staffSignIn, updatePassword, type FormState } from "./actions";
@@ -49,10 +49,19 @@ export function StaffLoginForm() {
   const params = useSearchParams();
   const [state, action, pending] = useActionState<FormState, FormData>(staffSignIn, undefined);
   const signedOut = params.get("signed_out") === "1";
+  const linkError = params.get("error") === "link";
   return (
     <form action={action} className="space-y-5">
       <input type="hidden" name="next" value={params.get("next") ?? ""} />
       {state?.error && <Alert>{state.error}</Alert>}
+      {!state?.error && linkError && (
+        <Alert>
+          That link has expired or was already used.{" "}
+          <Link href="/forgot-password?door=team" className="font-semibold underline">
+            Send a new one
+          </Link>
+        </Alert>
+      )}
       {!state?.error && signedOut && <Alert tone="success">You&apos;ve been signed out of the back office.</Alert>}
       <Field label="Work email" htmlFor="email">
         <Input id="email" name="email" type="email" autoComplete="username" inputMode="email" required placeholder="you@luxuriate-mart.org" />
@@ -61,7 +70,7 @@ export function StaffLoginForm() {
         label={
           <span className="flex w-full items-center justify-between">
             Password
-            <Link href="/forgot-password" className="text-[0.8125rem] font-semibold text-forest-700 hover:underline">
+            <Link href="/forgot-password?door=team" className="text-[0.8125rem] font-semibold text-forest-700 hover:underline">
               Forgot password?
             </Link>
           </span>
@@ -111,19 +120,69 @@ export function LoginForm() {
   );
 }
 
-export function ForgotForm() {
+/**
+ * "Forgot your password?" for every account. `?door=team` is the back-office
+ * version (the owner and staff): it links back to /admin instead of /login.
+ * The reset email itself works the same for everyone and signs the account in
+ * at its own door.
+ */
+export function ForgotPanel() {
+  const params = useSearchParams();
+  const team = params.get("door") === "team";
   const [state, action, pending] = useActionState<FormState, FormData>(requestPasswordReset, undefined);
-  if (state?.ok) return <Alert tone="success">{state.message}</Alert>;
   return (
-    <form action={action} className="space-y-5">
-      {state?.error && <Alert>{state.error}</Alert>}
-      <Field label="Email address" htmlFor="email">
-        <Input id="email" name="email" type="email" autoComplete="email" required placeholder="you@example.com" />
-      </Field>
-      <Button type="submit" size="lg" block loading={pending}>
-        Send reset link
-      </Button>
-    </form>
+    <>
+      <Link
+        href={team ? "/admin" : "/login"}
+        className="mb-8 inline-flex items-center gap-1.5 text-sm font-medium text-ink-500 hover:text-ink-900"
+      >
+        <ArrowLeft className="size-4" /> {team ? "Back to the back office sign-in" : "Back to log in"}
+      </Link>
+      {team && (
+        <span className="mb-4 flex w-fit items-center gap-1.5 rounded-full bg-forest-900 px-2.5 py-1 font-mono text-[0.625rem] font-medium uppercase tracking-[0.16em] text-leaf-200">
+          <LockKeyhole className="size-3" /> Back office
+        </span>
+      )}
+      <h1 className="font-display text-4xl font-semibold tracking-tight text-ink-900">Forgot your password?</h1>
+      <p className="mt-2 text-ink-500">
+        {team
+          ? "Enter your work email and we'll send you a link to choose a new password for the back office."
+          : "Enter the email you registered with and we'll send you a link to choose a new one."}
+      </p>
+      <div className="mt-9">
+        {state?.ok ? (
+          <div className="space-y-5">
+            <Alert tone="success">{state.message}</Alert>
+            <p className="text-sm text-ink-500">
+              No email after a few minutes? Check your spam folder, or{" "}
+              <a href={team ? "/forgot-password?door=team" : "/forgot-password"} className="font-semibold text-forest-700 hover:underline">
+                try again
+              </a>
+              .
+            </p>
+          </div>
+        ) : (
+          <form action={action} className="space-y-5">
+            {state?.error && <Alert>{state.error}</Alert>}
+            <Field label={team ? "Work email" : "Email address"} htmlFor="email">
+              <Input
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                inputMode="email"
+                required
+                defaultValue={params.get("email") ?? ""}
+                placeholder={team ? "you@luxuriate-mart.org" : "you@example.com"}
+              />
+            </Field>
+            <Button type="submit" size="lg" block loading={pending}>
+              Send reset link
+            </Button>
+          </form>
+        )}
+      </div>
+    </>
   );
 }
 

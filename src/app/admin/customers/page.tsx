@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Download, Users } from "lucide-react";
+import { Download, Pencil, ShoppingCart, Users } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,12 +12,12 @@ import { ListSkeleton } from "@/components/admin/skeletons";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { PageHeader } from "@/components/admin/page-header";
 import { Pagination, SearchBox, SegmentFilter, SelectFilter, YearSwitcher } from "@/components/admin/url-controls";
-import { requireStaff } from "@/lib/auth";
+import { can, requireStaff } from "@/lib/auth";
 import { getCycleYears } from "@/lib/data/admin";
 import { ENROLLMENT_LABEL, PAGE_SIZE } from "@/lib/constants";
-import { formatDate, naira, percent } from "@/lib/format";
+import { contributionPeriod, formatDate, naira, percent } from "@/lib/format";
 import { escapeFilter, firstParam } from "@/lib/utils";
-import type { EnrollmentOverview } from "@/types/db";
+import type { EnrollmentOverview, Package } from "@/types/db";
 
 export const metadata: Metadata = { title: "Customers" };
 
@@ -45,38 +45,54 @@ async function CustomersContent({ searchParams }: { searchParams: PageProps<"/ad
   let query = db.from("enrollment_overview").select("*", { count: "exact" }).eq("cycle_year", year);
   if (q) query = query.or(`full_name.ilike.%${q}%,phone.ilike.%${q}%,customer_code.ilike.%${q}%,email.ilike.%${q}%`);
   if (status === "late") query = query.eq("status", "active").gt("late_count", 0);
+  else if (status === "registered") query = query.eq("status", "active").eq("paid_count", 0);
   else if (status) query = query.eq("status", status);
   else query = query.neq("status", "cancelled");
   if (pkg) query = query.eq("package_id", pkg);
   if (point) query = query.eq("collection_point_id", point);
 
-  const countFor = (s: string) => {
+  /** Head count for a status tab (within the chosen package) or a package tab (within the chosen status). */
+  const countFor = (s: string, packageId: string) => {
     let c = db.from("enrollment_overview").select("id", { count: "exact", head: true }).eq("cycle_year", year);
-    c = s === "late" ? c.eq("status", "active").gt("late_count", 0) : s ? c.eq("status", s) : c.neq("status", "cancelled");
+    if (s === "late") c = c.eq("status", "active").gt("late_count", 0);
+    else if (s === "registered") c = c.eq("status", "active").eq("paid_count", 0);
+    else if (s) c = c.eq("status", s);
+    else c = c.neq("status", "cancelled");
+    if (packageId) c = c.eq("package_id", packageId);
+    if (point) c = c.eq("collection_point_id", point);
     return c;
   };
 
-  const [{ data, count }, packages, points, ...counts] = await Promise.all([
+  const [{ data, count }, packages, points] = await Promise.all([
     query.order("created_at", { ascending: false }).range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1),
-    db.from("packages").select("id, name").eq("cycle_year", year).order("sort_order"),
+    db
+      .from("packages")
+      .select("id, name, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, start_month, duration_months, is_open")
+      .eq("cycle_year", year)
+      .order("sort_order"),
     db.from("collection_points").select("id, name").order("sort_order"),
-    countFor(""),
-    countFor("active"),
-    countFor("late"),
-    countFor("pending_payment"),
-    countFor("completed"),
-    countFor("cancelled"),
+  ]);
+  const packageList = (packages.data ?? []) as Pick<
+    Package,
+    "id" | "name" | "monthly_amount_kobo" | "registration_fee_kobo" | "savings_return_kobo" | "start_month" | "duration_months" | "is_open"
+  >[];
+  const statusKeys = ["", "active", "registered", "late", "pending_payment", "completed", "cancelled"] as const;
+  const [statusCounts, packageCounts, allPackagesCount] = await Promise.all([
+    Promise.all(statusKeys.map((s) => countFor(s, pkg))),
+    Promise.all(packageList.map((p) => countFor(status, p.id))),
+    countFor(status, ""),
   ]);
   const rows = (data ?? []) as EnrollmentOverview[];
-  const [all, active, late, pending, completed, cancelled] = counts.map((c) => c.count ?? 0);
+  const [all, active, registered, late, pending, completed, cancelled] = statusCounts.map((c) => c.count ?? 0);
+  const selected = packageList.find((p) => p.id === pkg);
 
   const exportQs = new URLSearchParams({ type: "customers", year: String(year), ...(q && { q }), ...(status && { status }), ...(pkg && { package: pkg }), ...(point && { point }) });
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Customers"
-        description="Everyone who has registered for a package this cycle."
+        title={selected ? `${selected.name} customers` : "Customers"}
+        description={selected ? `Everyone on the ${selected.name} package for the ${year} cycle.` : "Everyone who has registered for a package this cycle."}
         actions={
           <>
             <YearSwitcher years={years} year={year} />
@@ -89,11 +105,59 @@ async function CustomersContent({ searchParams }: { searchParams: PageProps<"/ad
         }
       />
 
+      {packageList.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-400">By package</p>
+          <SegmentFilter
+            param="package"
+            options={[
+              { value: "", label: "All packages", count: allPackagesCount.count ?? 0 },
+              ...packageList.map((p, i) => ({ value: p.id, label: p.name, count: packageCounts[i].count ?? 0 })),
+            ]}
+          />
+        </div>
+      )}
+
+      {selected && (
+        <Card className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 font-semibold text-ink-900">
+              {selected.name}
+              <Badge tone={selected.is_open ? "forest" : "neutral"} size="sm" dot>
+                {selected.is_open ? "Open for sign-up" : "Closed"}
+              </Badge>
+            </p>
+            <p className="tnum mt-0.5 text-sm text-ink-500">
+              {naira(selected.monthly_amount_kobo)} a month · {contributionPeriod(selected.start_month, selected.duration_months)} ·{" "}
+              {naira(selected.registration_fee_kobo)} registration
+              {selected.savings_return_kobo > 0 ? ` · ${naira(selected.savings_return_kobo)} savings return` : ""}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {can(session.profile, "procurement.view") && (
+              <Button asChild variant="secondary" size="sm">
+                <Link href={`/admin/procurement?year=${year}&package=${selected.id}`}>
+                  <ShoppingCart /> Buying list
+                </Link>
+              </Button>
+            )}
+            {can(session.profile, "packages.manage") && (
+              <Button asChild variant="ghost" size="sm">
+                <Link href={`/admin/packages/${selected.id}`}>
+                  <Pencil /> Edit package
+                </Link>
+              </Button>
+            )}
+          </div>
+        </Card>
+      )}
+
       <SegmentFilter
         param="status"
         options={[
           { value: "", label: "All", count: all },
           { value: "active", label: "Active", count: active },
+          { value: "registered", label: "Registered only", count: registered },
           { value: "late", label: "Behind", count: late },
           { value: "pending_payment", label: "Awaiting payment", count: pending },
           { value: "completed", label: "Completed", count: completed },
@@ -105,7 +169,6 @@ async function CustomersContent({ searchParams }: { searchParams: PageProps<"/ad
         <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center sm:px-6">
           <SearchBox placeholder="Search name, phone, email or ID" />
           <div className="flex flex-col gap-3 sm:ml-auto sm:flex-row">
-            <SelectFilter param="package" label="All packages" options={(packages.data ?? []).map((p) => ({ value: p.id, label: p.name }))} />
             <SelectFilter param="point" label="All collection points" options={(points.data ?? []).map((p) => ({ value: p.id, label: p.name }))} />
           </div>
         </div>
@@ -152,6 +215,11 @@ async function CustomersContent({ searchParams }: { searchParams: PageProps<"/ad
                         <Badge tone={statusTone[e.status]} size="sm" dot>
                           {ENROLLMENT_LABEL[e.status]}
                         </Badge>
+                        {e.status === "active" && e.paid_count === 0 && (
+                          <Badge tone="tide" size="sm">
+                            Registered only
+                          </Badge>
+                        )}
                         {e.late_count > 0 && e.status === "active" && (
                           <Badge tone="danger" size="sm">
                             {e.late_count} late

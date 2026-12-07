@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { MobileNav, Sidebar, type NavKey, type SidebarUser } from "@/components/admin/sidebar";
 import { AdminSignIn } from "@/components/admin/admin-sign-in";
+import { AdminNotices } from "@/components/admin/admin-notices";
 import { CommandSearch } from "@/components/admin/command-search";
 import { UserMenu } from "@/components/dashboard/user-menu";
 import { Logo } from "@/components/ui/logo";
@@ -58,6 +59,9 @@ function Shell({ session, children }: { session: Session; children: React.ReactN
   const owner = session.profile.role === "owner";
   return (
     <div data-theme="app" className="min-h-dvh">
+      <Suspense>
+        <AdminNotices />
+      </Suspense>
       <Sidebar allowed={allowed} owner={owner} user={userFor(session.profile, session.email)} />
       <div className="lg:pl-64">
         <header className="sticky top-0 z-20 border-b border-line bg-paper/85 backdrop-blur-xl">

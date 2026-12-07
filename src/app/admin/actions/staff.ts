@@ -23,11 +23,11 @@ async function sendInvite(email: string, name: string, inviter: string) {
     // Already-registered users get a password-setup (recovery) link instead
     const rec = await admin.auth.admin.generateLink({ type: "recovery", email });
     if (rec.error || !rec.data?.properties?.hashed_token) return { ok: false as const, error: rec.error?.message ?? error?.message ?? "Could not create the invite." };
-    const url = `${env.siteUrl}/auth/confirm?token_hash=${rec.data.properties.hashed_token}&type=recovery&next=/reset-password`;
+    const url = `${env.siteUrl}/auth/confirm?token_hash=${rec.data.properties.hashed_token}&type=recovery&next=/reset-password&door=team`;
     await sendAccountLink("staff_invite", email, name, url, inviter);
     return { ok: true as const, userId: rec.data.user.id };
   }
-  const url = `${env.siteUrl}/auth/confirm?token_hash=${data.properties.hashed_token}&type=invite&next=/reset-password`;
+  const url = `${env.siteUrl}/auth/confirm?token_hash=${data.properties.hashed_token}&type=invite&next=/reset-password&door=team`;
   await sendAccountLink("staff_invite", email, name, url, inviter);
   return { ok: true as const, userId: data.user.id };
 }

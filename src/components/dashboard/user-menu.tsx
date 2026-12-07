@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LayoutDashboard, LogOut, ShoppingBasket, UserRound } from "lucide-react";
+import { KeyRound, LayoutDashboard, LogOut, ShoppingBasket, UserRound } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Dropdown, DropdownContent, DropdownItem, DropdownSeparator, DropdownTrigger } from "@/components/ui/dropdown";
 
@@ -19,11 +19,19 @@ export function UserMenu({ name, email, admin }: { name: string; email: string; 
         </div>
         <DropdownSeparator />
         {admin ? (
-          <DropdownItem asChild>
-            <Link href="/">
-              <ShoppingBasket /> View website
-            </Link>
-          </DropdownItem>
+          <>
+            <DropdownItem asChild>
+              <Link href="/">
+                <ShoppingBasket /> View website
+              </Link>
+            </DropdownItem>
+            <DropdownItem asChild>
+              {/* a reset link by email, the same way as "Forgot password?" on the sign-in */}
+              <Link href={`/forgot-password?door=team&email=${encodeURIComponent(email)}`}>
+                <KeyRound /> Change password
+              </Link>
+            </DropdownItem>
+          </>
         ) : (
           <>
             <DropdownItem asChild>

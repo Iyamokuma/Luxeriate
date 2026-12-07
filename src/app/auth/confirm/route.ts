@@ -34,5 +34,7 @@ export async function GET(request: NextRequest) {
       }
     }
   }
-  return NextResponse.redirect(new URL("/login?error=link", request.url));
+  // an expired or used link: back to the sign-in the link was meant for
+  const signIn = searchParams.get("door") === "team" ? "/admin?error=link" : "/login?error=link";
+  return NextResponse.redirect(new URL(signIn, request.url));
 }

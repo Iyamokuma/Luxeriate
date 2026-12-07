@@ -66,6 +66,8 @@ async function JoinContent({ params }: { params: PageProps<"/join/[slug]">["para
   const monthsElapsed =
     (Number(today.slice(0, 4)) - Number(start.slice(0, 4))) * 12 + (Number(today.slice(5, 7)) - Number(start.slice(5, 7))) + 1;
   const catchUp = Math.max(1, Math.min(pkg.duration_months, monthsElapsed));
+  // months whose due month has already arrived (0 before the cycle starts)
+  const dueNow = Math.max(0, Math.min(pkg.duration_months, monthsElapsed));
 
   const p = session?.profile;
   return (
@@ -73,6 +75,7 @@ async function JoinContent({ params }: { params: PageProps<"/join/[slug]">["para
       pkg={pkg}
       points={points}
       catchUpMonths={catchUp}
+      dueNowMonths={dueNow}
       account={
         p
           ? {

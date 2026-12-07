@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ExternalLink, Gift, Package, Pencil, Plus } from "lucide-react";
+import { ExternalLink, Gift, Package, Pencil, Plus, ShoppingCart, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -10,12 +10,13 @@ import { PageHeader } from "@/components/admin/page-header";
 import { ListSkeleton } from "@/components/admin/skeletons";
 import { YearSwitcher } from "@/components/admin/url-controls";
 import { DuplicateCycleButton, OpenToggle } from "@/components/admin/package-controls";
-import { requireStaff } from "@/lib/auth";
+import { can, requireStaff } from "@/lib/auth";
 import { getCycleYears } from "@/lib/data/admin";
 import { THEME_STYLES } from "@/lib/constants";
 import { contributionPeriod, naira } from "@/lib/format";
+import { ordinal } from "@/lib/onboarding";
 import { cn, firstParam } from "@/lib/utils";
-import type { PackageWithItems } from "@/types/db";
+import type { AdminOverview, PackageWithItems } from "@/types/db";
 import { ArcsMotif } from "@/components/ui/logo";
 
 export const metadata: Metadata = { title: "Packages" };
@@ -33,19 +34,19 @@ async function PackagesContent({ searchParams }: { searchParams: PageProps<"/adm
   const session = await requireStaff("packages.manage");
   const db = session.supabase;
   const { years, year } = await getCycleYears(session, firstParam(sp.year));
-  const [{ data }, { data: counts }] = await Promise.all([
+  const [{ data }, { data: overview }] = await Promise.all([
     db.from("packages").select("*, package_items(*)").eq("cycle_year", year).order("sort_order"),
-    db.from("enrollments").select("package_id, status").neq("status", "cancelled"),
+    // counted in the database, so the numbers stay right however many customers there are
+    db.rpc("admin_overview", { p_cycle_year: year }),
   ]);
   const packages = (data ?? []) as PackageWithItems[];
   const tally = new Map<string, { total: number; active: number }>();
-  for (const c of counts ?? []) {
-    const t = tally.get(c.package_id) ?? { total: 0, active: 0 };
-    if (c.status !== "pending_payment") t.total++;
-    if (c.status === "active") t.active++;
-    tally.set(c.package_id, t);
+  for (const c of (overview as AdminOverview | null)?.per_package ?? []) {
+    tally.set(c.id, { total: Number(c.customers), active: Number(c.active) });
   }
   const latest = Math.max(...years);
+  const canSeeCustomers = can(session.profile, "customers.view");
+  const canSeeProcurement = can(session.profile, "procurement.view");
 
   return (
     <div className="space-y-6">
@@ -104,10 +105,17 @@ async function PackagesContent({ searchParams }: { searchParams: PageProps<"/adm
                   </div>
                 </div>
                 <div className="grid grid-cols-3 divide-x divide-line border-b border-line text-center">
-                  <div className="py-3">
-                    <p className="text-lg font-semibold text-ink-900">{t.total}</p>
-                    <p className="text-xs text-ink-400">customers</p>
-                  </div>
+                  {canSeeCustomers ? (
+                    <Link href={`/admin/customers?year=${year}&package=${p.id}`} className="py-3 transition hover:bg-sand/60" title={`See ${p.name} customers`}>
+                      <p className="text-lg font-semibold text-ink-900">{t.total}</p>
+                      <p className="text-xs text-forest-700 underline decoration-forest-200 underline-offset-2">customers</p>
+                    </Link>
+                  ) : (
+                    <div className="py-3">
+                      <p className="text-lg font-semibold text-ink-900">{t.total}</p>
+                      <p className="text-xs text-ink-400">customers</p>
+                    </div>
+                  )}
                   <div className="py-3">
                     <p className="text-lg font-semibold text-ink-900">{p.package_items.length}</p>
                     <p className="text-xs text-ink-400">items</p>
@@ -126,6 +134,27 @@ async function PackagesContent({ searchParams }: { searchParams: PageProps<"/adm
                     <p className="mt-2 flex items-center gap-1.5 font-medium text-clay-600">
                       <Gift className="size-3.5" /> {naira(p.savings_return_kobo)} savings return
                     </p>
+                  )}
+                  <p className="tnum mt-2 text-xs text-ink-400">
+                    {naira(p.registration_fee_kobo)} registration · due on the {ordinal(p.due_day)} of each month
+                  </p>
+                  {(canSeeCustomers || canSeeProcurement) && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {canSeeCustomers && (
+                        <Button asChild variant="secondary" size="xs">
+                          <Link href={`/admin/customers?year=${year}&package=${p.id}`}>
+                            <Users /> Customers
+                          </Link>
+                        </Button>
+                      )}
+                      {canSeeProcurement && (
+                        <Button asChild variant="secondary" size="xs">
+                          <Link href={`/admin/procurement?year=${year}&package=${p.id}`}>
+                            <ShoppingCart /> Buying list
+                          </Link>
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-line px-5 py-3">

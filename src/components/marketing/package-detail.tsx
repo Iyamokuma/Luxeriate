@@ -13,6 +13,9 @@ export function PackageDetail({ pkg, catalog, points }: { pkg: PackageWithItems;
   const theme = THEME_STYLES[pkg.theme] ?? THEME_STYLES.oat;
   const total = pkg.monthly_amount_kobo * pkg.duration_months;
   const firstPayment = pkg.monthly_amount_kobo + pkg.registration_fee_kobo;
+  // Customers may pay the registration fee alone and start their months later.
+  const regOnly = pkg.registration_fee_kobo > 0;
+  const fromToday = regOnly ? pkg.registration_fee_kobo : firstPayment;
   const months = Array.from({ length: pkg.duration_months }, (_, i) => {
     const d = new Date(pkg.start_month + "T12:00:00Z");
     d.setUTCMonth(d.getUTCMonth() + i);
@@ -148,8 +151,10 @@ export function PackageDetail({ pkg, catalog, points }: { pkg: PackageWithItems;
               ))}
             </div>
             <p className="mt-4 text-sm text-ink-500">
-              Your first payment covers the registration fee and the {monthName(pkg.start_month, "long")} contribution. After
-              that, we remind you by email before every due date.
+              {regOnly
+                ? `Start with just the ${naira(pkg.registration_fee_kobo)} registration fee, or pay your ${monthName(pkg.start_month, "long")} contribution with it.`
+                : `Your first payment covers the ${monthName(pkg.start_month, "long")} contribution.`}{" "}
+              After that, we remind you by email before every due date.
             </p>
           </section>
 
@@ -184,10 +189,12 @@ export function PackageDetail({ pkg, catalog, points }: { pkg: PackageWithItems;
                 {pkg.savings_return_kobo > 0 && <Row label="Savings return" value={naira(pkg.savings_return_kobo)} accent />}
               </dl>
               <div className="mt-6 rounded-2xl bg-forest-50 p-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-forest-700">Pay today</p>
-                <p className="mt-1 font-mono text-2xl font-medium tracking-[-0.04em] text-forest-900">{naira(firstPayment)}</p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-forest-700">{regOnly ? "Start from" : "Pay today"}</p>
+                <p className="mt-1 font-mono text-2xl font-medium tracking-[-0.04em] text-forest-900">{naira(fromToday)}</p>
                 <p className="tnum text-xs text-forest-700/80">
-                  {naira(pkg.registration_fee_kobo)} registration + {naira(pkg.monthly_amount_kobo)} first month
+                  {regOnly
+                    ? `Registration only, or ${naira(firstPayment)} with your first month`
+                    : `${naira(pkg.monthly_amount_kobo)} first month`}
                 </p>
               </div>
               {pkg.is_open ? (
@@ -236,7 +243,10 @@ export function PackageDetail({ pkg, catalog, points }: { pkg: PackageWithItems;
                 {naira(pkg.monthly_amount_kobo)}
                 <span className="font-sans text-sm font-normal text-ink-400"> / month</span>
               </p>
-              <p className="tnum text-xs text-ink-500">{naira(firstPayment)} today</p>
+              <p className="tnum text-xs text-ink-500">
+                {regOnly ? "from " : ""}
+                {naira(fromToday)} today
+              </p>
             </div>
             <Button asChild size="lg">
               <Link href={`/join/${pkg.slug}`}>

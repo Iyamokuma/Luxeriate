@@ -15,7 +15,8 @@ Customers choose a foodstuff package, register, pay monthly contributions throug
 | About page | `/about` |
 | Package page (items, period, total, savings return shown apart) | `/packages/[slug]` |
 | Guided account opening | `/join/[slug]`: five short chapters (you → home and collection point → emergency contact and referral → your plan → password, terms and payment). A savings card fills in beside the form as the customer types, a returning visitor picks up where they left off, email typos and the nearest hub are suggested, and a `?ref=CODE` link pre-fills the referral code. After the first payment the dashboard opens with the card showing their new account number and what happens next |
-| First payment = registration fee + first month | Computed by the database (`prepare_payment`), never by the browser |
+| First payment: the registration fee on its own, or with the first month | On the Plan step the customer picks **Registration only** (₦3,000: the account, customer ID and dashboard open straight away and the months are paid later from the dashboard) or **Registration + first month** (plus "catch up" when months are already due). The amount is computed by the database (`prepare_payment`; `months = 0` means registration only), never by the browser |
+| Change package before the first month | A customer who has registered but not paid a month sees **Change package** on their dashboard and can move to any other open package in the same cycle. The registration fee carries over, the customer ID and referral code stay, and the schedule is rebuilt at the new price (`change_enrollment_package`). Once a month is paid the package is locked |
 | Customer ID on confirmed payment (`LUX-2027-000001`) | `finalize_payment` in the database |
 | Monthly reminders | `/api/cron/reminders`, run daily |
 | Customer dashboard | `/dashboard`: opens on the plan that needs attention first (late, then due, then a package waiting to be collected). A charcoal-and-gold hero says where the plan stands and what to pay, beside the customer's own 3D package box filled with one item per month paid. Below: savings against the plan, their on-time record, the year month by month, what's in their box, receipts, referral code and activity. Also `/dashboard/payments` (totals across plans, receipts, schedule), `/dashboard/referrals`, `/dashboard/profile` |
@@ -23,10 +24,10 @@ Customers choose a foodstuff package, register, pay monthly contributions throug
 | Completion, fulfilment steps, savings return status | Dashboard tracker and timeline |
 | Executive brief (owner only, the super admin's home page) | `/admin` when the owner is signed in: the cycle's booked value against what's collected, a scorecard against the previous cycle, collection, overdue, completion, renewal and referral rates, 12 months of revenue, where the money stands (received, still to come, promised back, costs), package mix, loyalty and top referrers, customers behind on payments with one-tap call and pre-written WhatsApp messages, stalled registrations, the team and recent sensitive changes |
 | Command centre: money, customers, packages, fulfilment, emails, team, system health and launch readiness on one page, with a live event stream | `/admin` for staff, `/admin/command-centre` for the owner (updates by itself through Supabase Realtime; each staff member sees only what their permissions allow) |
-| Customers (search, profile, history, Excel export) | `/admin/customers` |
+| Customers (search, profile, history, Excel export) | `/admin/customers`: tabs for every package with live counts (`?package=` shows one package's customers with its price, period and links to its buying list and editor), and a **Registered only** tab for customers who have paid the fee but no month yet |
 | Payments (Paid / Unpaid / Late / Completed; registration fees on their own line) | `/admin/payments` |
-| Packages (create, edit, items, savings return, open/close, copy to next year) | `/admin/packages` |
-| Procurement totals and buying list | `/admin/procurement` (Excel and PDF) |
+| Package management (name, monthly contribution, registration fee, contribution start and end month, due day, food items and quantities, savings return, open/closed, copy a whole year to the next) | `/admin/packages`. Each year keeps its own packages, so a 2027 Student package never touches 2026 records. Price, fee and date changes apply to new sign-ups; existing customers keep what they signed up with. Each package card links to its customers and its buying list |
+| Procurement totals and buying list | `/admin/procurement` (Excel and PDF): every item × customers across all packages, or one package at a time (`?package=`: per customer × customers = total). Count everyone on a plan, only customers who have paid at least one month (leaves out registration only), or completed customers only |
 | Fulfilment by collection point, customer notified at each step | `/admin/fulfilment` |
 | Savings returns, mark as paid | `/admin/savings` |
 | Referrals and top referrers | `/admin/referrals` |
@@ -66,7 +67,7 @@ Customers choose a foodstuff package, register, pay monthly contributions throug
 4. **Authentication → Sign In / Providers:** turn **off** "Allow new users to sign up". Customer accounts are created by the server during registration, and staff by invitation, so public sign-ups aren't needed.
 5. **Project Settings → API:** copy the URL, the publishable (anon) key and the secret (service role) key into `.env.local`.
 
-> **Placeholder data.** The nine packages, food items, savings returns, collection points and the draft terms in `seed.sql` were built from the proposal so the site has something to show. Replace them with Luxuriate's final 2027 list in **Admin → Packages** and **Admin → Settings** before launch.
+> **Starter data.** The nine package names, monthly prices and the ₦3,000 registration fee in `seed.sql` are Luxuriate's real 2027 prices; the food items and savings returns are still placeholders from the proposal, so replace them in **Admin → Packages** before launch. The two collection points (Port Harcourt: New Market, Borokiri; Benin City: No. 53 PZ Road, off Sapele Road), Luxuriate's terms and conditions and the official contact details (07036928121, 08062352244, luxuriateenterprise@gmail.com) are set by migration `20261206000200_locations_terms_contacts.sql`. It switches the old placeholder hubs off and only fills contact fields that are empty. All of it stays editable in **Admin → Settings**.
 
 ## 2. Environment variables
 
@@ -92,6 +93,8 @@ pnpm create-owner owner@example.com "Owner Name" "a-strong-password"
 ```
 
 **Two front doors, two sessions.** The team signs in at **`/admin`**: signed out, it shows the back-office sign-in (customer accounts are turned away there); signed in, the owner sees the executive brief and staff see the command centre. Customers sign in at **`/login`** (team accounts are turned away there). Each door keeps its own session cookie (`lux-team-auth` for `/admin` and `/api/admin`, `lux-customer-auth` for everything else; see `src/lib/supabase/doors.ts`), so a team member and a customer can be signed in on the same browser at once. Signing out of one door leaves the other signed in. Reset and invite links sign the account in at its own door.
+
+**Forgot password, at both doors.** Both sign-in pages have **Forgot password?**. Customers go to `/forgot-password`; the owner (super admin) and staff go to `/forgot-password?door=team`, which links back to `/admin`. The emailed link signs the account in at its own door. The new password then takes a customer to their dashboard and a team member to the back office, with a confirmation. Expired links send people back to the sign-in they came from. Signed-in team members can also start a reset from **Change password** in the back-office account menu; customers change theirs in **Profile**.
 
 **Look.** The dashboards and both sign-in pages use their own theme (`data-theme="app"` in `globals.css`): cool neutrals, the brand green and a leaf accent, with blue for what's due and orange for warnings. The public website keeps its warm paper and gold. Website photography (market staples and Nigerian dishes) lives in `src/assets/food/` and is listed in `src/lib/food-photos.ts`; every photo is from Unsplash under the Unsplash License. The savings card (`src/components/onboarding/account-card.tsx`) appears on the homepage, in sign-up and in the welcome after the first payment. A square logo for Paystack's checkout is at `public/brand/luxuriate-logo-square.png`.
 
@@ -153,7 +156,7 @@ $$);
 ```bash
 pnpm install
 pnpm dev          # http://localhost:3000
-pnpm test:db      # 22 database tests (in-memory Postgres, no Docker needed)
+pnpm test:db      # 29 database tests (in-memory Postgres, no Docker needed)
 pnpm typecheck
 pnpm lint
 pnpm build
@@ -170,10 +173,10 @@ Set `PAYSTACK_TEST_MODE=true` and leave `PAYSTACK_SECRET_KEY` empty. Checkout th
 ## Go-live checklist
 
 - [ ] Demo data removed with `pnpm demo:clear` (if it was ever seeded)
-- [ ] Final 2027 packages, items and savings returns entered (Admin → Packages)
-- [ ] Collection points and addresses (Admin → Settings → Collection points)
-- [ ] Luxuriate's terms and conditions published (Admin → Settings → Terms)
-- [ ] Support email, phone and WhatsApp number (Admin → Settings → Business)
+- [ ] Final 2027 food items and savings returns entered (Admin → Packages); prices are already the real ones
+- [x] Collection points: Port Harcourt and Benin City (migration `20261206000200`; edit in Admin → Settings → Collection points)
+- [x] Luxuriate's terms and conditions (same migration; edit in Admin → Settings → Terms)
+- [ ] Support email, phone and WhatsApp number: filled from the terms if they were empty; check them in Admin → Settings → Business
 - [ ] Live Paystack secret key and webhook URL set
 - [ ] Sending domain verified and `EMAIL_PROVIDER` set
 - [ ] `CRON_SECRET` set and the cron job visible in Vercel

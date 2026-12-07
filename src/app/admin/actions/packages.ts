@@ -10,6 +10,10 @@ import { fieldErrors } from "@/lib/validation";
 
 const naira = z.coerce.number().min(0, "Can't be negative").max(100_000_000);
 
+/** Months from start to end, both included ("2027-01" → "2027-12" = 12). */
+const monthsInclusive = (start: string, end: string) =>
+  (Number(end.slice(0, 4)) - Number(start.slice(0, 4))) * 12 + (Number(end.slice(5, 7)) - Number(start.slice(5, 7))) + 1;
+
 const packageSchema = z.object({
   id: z.uuid().optional(),
   name: z.string().trim().min(2, "Give the package a name").max(60),
@@ -26,8 +30,8 @@ const packageSchema = z.object({
   monthly_amount: naira.refine((v) => v >= 100, "Enter the monthly amount"),
   registration_fee: naira,
   savings_return: naira,
-  duration_months: z.coerce.number().int().min(1).max(24),
   start_month: z.string().regex(/^\d{4}-\d{2}$/, "Choose the first contribution month"),
+  end_month: z.string().regex(/^\d{4}-\d{2}$/, "Choose the last contribution month"),
   due_day: z.coerce.number().int().min(1, "1–28").max(28, "1–28"),
   is_open: z.boolean(),
   sort_order: z.coerce.number().int().min(0).max(999),
@@ -40,6 +44,10 @@ const packageSchema = z.object({
       }),
     )
     .min(1, "Add at least one food item"),
+}).superRefine((d, ctx) => {
+  const months = monthsInclusive(d.start_month, d.end_month);
+  if (months < 1) ctx.addIssue({ code: "custom", path: ["end_month"], message: "The last month can't be before the first" });
+  else if (months > 24) ctx.addIssue({ code: "custom", path: ["end_month"], message: "A package can run for at most 24 months" });
 });
 
 export type PackageInput = z.input<typeof packageSchema>;
@@ -67,7 +75,7 @@ export async function savePackage(input: PackageInput): Promise<SaveResult> {
     monthly_amount_kobo: Math.round(d.monthly_amount * 100),
     registration_fee_kobo: Math.round(d.registration_fee * 100),
     savings_return_kobo: Math.round(d.savings_return * 100),
-    duration_months: d.duration_months,
+    duration_months: monthsInclusive(d.start_month, d.end_month),
     start_month: `${d.start_month}-01`,
     due_day: d.due_day,
     is_open: d.is_open,

@@ -372,7 +372,10 @@ async function seed() {
       db.from("package_items").insert((package_items as { name: string; quantity: number; unit: string; sort_order: number }[]).map((i) => ({ package_id: row!.id, name: i.name, quantity: i.quantity, unit: i.unit, sort_order: i.sort_order }))),
     );
   }
-  const cps = (await must("collection points", db.from("collection_points").select("id, name").order("sort_order"))) ?? [];
+  // open hubs only (sign-up refuses a closed one); demo people are spread across them
+  const openPoints = (await must("collection points", db.from("collection_points").select("id, name").eq("is_active", true).order("sort_order"))) ?? [];
+  if (!openPoints.length) throw new Error("Add at least one active collection point first (Admin → Settings).");
+  const cps = { at: (i: number) => openPoints[i % openPoints.length] };
 
   // 2. owner and staff
   const ids: Record<string, string> = {};
@@ -429,7 +432,7 @@ async function seed() {
       if (s.e.referredBy && !ref) throw new Error(`${s.slot}: referrer not active yet`);
       const id = await must(
         "create_enrollment",
-        db.rpc("create_enrollment", { p_user_id: userId, p_package_id: pkg.id, p_collection_point_id: cps[s.e.cp].id, p_referral_code: ref }),
+        db.rpc("create_enrollment", { p_user_id: userId, p_package_id: pkg.id, p_collection_point_id: cps.at(s.e.cp).id, p_referral_code: ref }),
       );
       enrollmentIds[s.slot] = id as string;
       paidCount[s.slot] = 0;
@@ -583,7 +586,7 @@ async function seed() {
     ["bisi", "customer.update", "Updated address for Yemi Ogunleye", 4, 10],
     ["owner", "email.broadcast", "Emailed 4 Gold customers about collection dates", 3, 13],
     ["bisi", "customer.update", "Updated WhatsApp number for Chiamaka Okeke", 2, 15],
-    ["owner", "settings.collection_point", "Updated opening hours for Lekki Hub", 1, 12],
+    ["owner", "settings.collection_point", "Updated opening hours for the Port Harcourt hub", 1, 12],
     ["bisi", "customer.update", "Updated emergency contact for Blessing Etim", 0, 9],
   ];
   for (const [actor, action, summary, d, h] of week) activity.push({ actor, action, summary, at: daysAgo(d, h, between(0, 59)) });

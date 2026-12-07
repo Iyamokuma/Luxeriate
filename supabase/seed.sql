@@ -1,16 +1,15 @@
 -- ============================================================================
--- Sample data for local development and first launch.
--- IMPORTANT: the nine packages, food items, savings returns and collection
--- points below are PLACEHOLDERS built from the proposal. Replace them with
--- Luxuriate's final 2027 list from Admin → Packages and Admin → Settings.
+-- Starter data for local development and first launch.
+-- The package names, monthly prices and ₦3,000 registration fee are
+-- Luxuriate's real 2027 prices. The food items and savings returns are still
+-- PLACEHOLDERS built from the proposal: replace them in Admin → Packages.
+-- Collection points, terms and contact details come from migration
+-- 20261206000200 (edit them in Admin → Settings).
 -- ============================================================================
 
 insert into public.collection_points (id, name, address, state, sort_order) values
-  ('00000000-0000-4000-8000-000000000101', 'Lekki Hub', 'Admiralty Way, Lekki Phase 1', 'Lagos', 1),
-  ('00000000-0000-4000-8000-000000000102', 'Ikeja Hub', 'Allen Avenue, Ikeja', 'Lagos', 2),
-  ('00000000-0000-4000-8000-000000000103', 'Surulere Hub', 'Adeniran Ogunsanya Street, Surulere', 'Lagos', 3),
-  ('00000000-0000-4000-8000-000000000104', 'Ikorodu Hub', 'Lagos Road, Ikorodu', 'Lagos', 4),
-  ('00000000-0000-4000-8000-000000000105', 'Abuja Hub', 'Aminu Kano Crescent, Wuse 2', 'FCT - Abuja', 5)
+  ('00000000-0000-4000-8000-000000000106', 'Port Harcourt', 'New Market, Borokiri, Port Harcourt', 'Rivers', 1),
+  ('00000000-0000-4000-8000-000000000107', 'Benin City', 'No. 53 PZ Road, off Sapele Road, Benin City', 'Edo', 2)
 on conflict (id) do nothing;
 
 insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000201', 2027, 'student', 'Student', 'Light, smart essentials for students and young singles.', null, 'oat', 850000, 300000, 0, 12, '2027-01-01', 28, 1) on conflict (id) do nothing;
@@ -184,47 +183,11 @@ insert into public.package_items (package_id, name, quantity, unit, sort_order) 
   ('00000000-0000-4000-8000-000000000209', 'Egusi (ground)', 2, 'kg', 23),
   ('00000000-0000-4000-8000-000000000209', 'Onions', 10, 'kg', 24);
 
+-- The terms and conditions and contact details are set by migration
+-- 20261206000200 and edited in Admin → Settings, so running this seed again
+-- never overwrites them.
 update public.app_settings set
   business_name = 'Luxuriate Foodstuff',
   reminder_days_before = 3,
-  late_grace_days = 7,
-  terms_updated_at = now(),
-  terms_content = $terms$## About these terms
-
-These terms explain how the Luxuriate Foodstuff contribution plan works. By registering, you agree to them. **Luxuriate will replace this draft with its final terms before launch.**
-
-## Registration
-
-- A one-time registration fee is paid together with your first monthly contribution.
-- Your account becomes active, and your customer ID is issued, as soon as that first payment is confirmed.
-
-## Monthly contributions
-
-- Contributions are paid monthly for the full contribution period of your package.
-- Payments are made online through Paystack by card, bank transfer or USSD. Every confirmed payment produces a receipt.
-- We send an email reminder before each due date. You may pay ahead for future months at any time.
-
-## Missed payments
-
-- A month that is not paid by its due date is marked as overdue once the grace period ends.
-- Your package is prepared only after every month has been paid.
-
-## Leaving early
-
-- If you wish to leave the plan before the end of the cycle, contact us. How any contributions already made are treated will be set out here by Luxuriate.
-
-## Your package and collection
-
-- After your final payment, your package moves through Preparing, Ready and Collection Scheduled. We will tell you at each step.
-- Packages are collected from the collection point you chose at registration. Please bring your customer ID.
-- Food items may be substituted with items of equal or greater value if a brand or size is unavailable.
-
-## Savings return
-
-- Where a package includes a savings return, it is shown separately from the food items and paid to you after you complete all contributions.
-
-## Contact
-
-If you have questions about these terms, reply to any of our emails.
-$terms$
+  late_grace_days = 7
 where id = 1;

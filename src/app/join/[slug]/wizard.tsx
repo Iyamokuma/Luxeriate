@@ -67,11 +67,14 @@ export function JoinWizard({
   points,
   account,
   catchUpMonths,
+  dueNowMonths = catchUpMonths,
 }: {
   pkg: PackageWithItems;
   points: CollectionPoint[];
   account: Account;
   catchUpMonths: number;
+  /** months already due today (0 before the cycle starts) */
+  dueNowMonths?: number;
 }) {
   const draftKey = `lux:join:${pkg.slug}`;
   const [values, setValues] = useState<Values>(() => ({
@@ -119,11 +122,13 @@ export function JoinWizard({
     [points, nearness],
   );
   const point = points.find((p) => p.id === values.collection_point_id);
+  // 0 = the registration fee on its own (the months are paid later from the dashboard)
+  const payOptions = [...(pkg.registration_fee_kobo > 0 ? [0] : []), 1, ...(catchUpMonths > 1 ? [catchUpMonths] : [])];
   const todayKobo = pkg.registration_fee_kobo + pkg.monthly_amount_kobo * months;
   const remaining = pkg.duration_months - months;
   const schedule = useMemo(
-    () => buildSchedule(pkg.start_month, pkg.duration_months, pkg.due_day, months, catchUpMonths),
-    [pkg.start_month, pkg.duration_months, pkg.due_day, months, catchUpMonths],
+    () => buildSchedule(pkg.start_month, pkg.duration_months, pkg.due_day, months, dueNowMonths),
+    [pkg.start_month, pkg.duration_months, pkg.due_day, months, dueNowMonths],
   );
   const lastMonth = schedule[schedule.length - 1]?.month ?? pkg.start_month;
   const whatsappValue = sameWhatsapp ? values.phone : values.whatsapp;
@@ -330,10 +335,12 @@ export function JoinWizard({
     <div className="rounded-2xl border border-line bg-cream">
       <div className="space-y-2.5 p-5 text-sm">
         <Line label="Registration (one-time)" value={naira(pkg.registration_fee_kobo)} />
-        <Line
-          label={months === 1 ? `${formatMonth(pkg.start_month)} savings` : `${months} months' savings`}
-          value={naira(pkg.monthly_amount_kobo * months)}
-        />
+        {months > 0 && (
+          <Line
+            label={months === 1 ? `${formatMonth(pkg.start_month)} savings` : `${months} months' savings`}
+            value={naira(pkg.monthly_amount_kobo * months)}
+          />
+        )}
         <div className="h-px bg-line" />
         <div className="flex items-baseline justify-between">
           <span className="font-semibold text-ink-900">Pay today</span>
@@ -341,7 +348,9 @@ export function JoinWizard({
         </div>
         {remaining > 0 && (
           <p className="tnum text-[0.8125rem] text-ink-500">
-            Then {naira(pkg.monthly_amount_kobo)} on the {ordinal(pkg.due_day)} of each month until {formatMonth(lastMonth)}.
+            {months === 0
+              ? `Then ${naira(pkg.monthly_amount_kobo)} on the ${ordinal(pkg.due_day)} of each month from ${formatMonth(pkg.start_month)} to ${formatMonth(lastMonth)}, paid from your dashboard.`
+              : `Then ${naira(pkg.monthly_amount_kobo)} on the ${ordinal(pkg.due_day)} of each month until ${formatMonth(lastMonth)}.`}
           </p>
         )}
         {pkg.savings_return_kobo > 0 && (
@@ -758,14 +767,20 @@ export function JoinWizard({
                       </p>
                     </div>
 
-                    {catchUpMonths > 1 && (
+                    {payOptions.length > 1 && (
                       <div>
-                        <p className="text-sm font-semibold text-ink-800">How much would you like to pay today?</p>
+                        <p className="text-sm font-semibold text-ink-800">How would you like to start?</p>
                         <p className="mt-0.5 text-[0.8125rem] text-ink-400">
-                          This cycle started in {formatMonth(pkg.start_month)}, so {catchUpMonths} months are already due.
+                          {catchUpMonths > 1
+                            ? `This cycle started in ${formatMonth(pkg.start_month)}, so ${catchUpMonths} months are already due.`
+                            : "Pay the registration fee on its own today, or start your first month as well."}
                         </p>
-                        <div className="mt-3 grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Months to pay today">
-                          {[1, catchUpMonths].map((m) => (
+                        <div
+                          className={cn("mt-3 grid gap-3", payOptions.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2")}
+                          role="radiogroup"
+                          aria-label="What to pay today"
+                        >
+                          {payOptions.map((m) => (
                             <button
                               type="button"
                               role="radio"
@@ -777,12 +792,22 @@ export function JoinWizard({
                                 months === m ? "border-forest-600 bg-forest-50 ring-4 ring-forest-500/10" : "border-line-strong bg-white hover:border-ink-300",
                               )}
                             >
-                              <p className="font-semibold text-ink-900">{m === 1 ? "First month only" : `Catch up all ${m} months`}</p>
+                              <p className="font-semibold text-ink-900">
+                                {m === 0 ? "Registration only" : m === 1 ? (catchUpMonths > 1 ? "First month only" : "Registration + first month") : `Catch up all ${m} months`}
+                              </p>
                               <p className="tnum mt-1 text-xl font-semibold tracking-[-0.02em] text-ink-900">
                                 {naira(pkg.registration_fee_kobo + pkg.monthly_amount_kobo * m)}
                               </p>
                               <p className="mt-1 text-xs text-ink-500">
-                                {m === 1 ? "Pay the other due months from your dashboard." : "You'll be fully up to date."}
+                                {m === 0
+                                  ? catchUpMonths > 1
+                                    ? "Your account opens today. The months already due wait on your dashboard."
+                                    : `Your account opens today. Pay your first month from your dashboard by ${schedule[0]?.due ?? "its due date"}.`
+                                  : m === 1
+                                    ? catchUpMonths > 1
+                                      ? "Pay the other due months from your dashboard."
+                                      : `Your ${formatMonth(pkg.start_month)} savings are paid today.`
+                                    : "You'll be fully up to date."}
                               </p>
                             </button>
                           ))}
@@ -880,11 +905,11 @@ export function JoinWizard({
                           aria-invalid={!!errors.accept_terms}
                         />
                         <span className="text-sm leading-relaxed text-ink-700">
-                          I&apos;ve read and accept the{" "}
+                          I&apos;m 18 or older, and I&apos;ve read and accept the{" "}
                           <Link href="/terms" target="_blank" className="font-semibold text-forest-700 underline underline-offset-2">
                             terms and conditions
                           </Link>
-                          , including what happens if I miss a payment or leave early.
+                          , including the ₦500 late fee, the 20 November final payment date and the refund policy.
                         </span>
                       </label>
                       {errors.accept_terms && (

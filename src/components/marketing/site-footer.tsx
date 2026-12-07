@@ -27,6 +27,7 @@ export async function SiteFooter() {
           links={[
             ["/#packages", "Packages"],
             ["/#how-it-works", "How it works"],
+            ["/#why-us", "Why choose us"],
             ["/#faq", "Questions"],
             ["/about", "About us"],
             ["/terms", "Terms & conditions"],

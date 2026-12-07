@@ -69,8 +69,11 @@ export async function requestPasswordReset(_: FormState, formData: FormData): Pr
     const admin = createAdminClient();
     const { data, error } = await admin.auth.admin.generateLink({ type: "recovery", email });
     if (!error && data?.properties?.hashed_token) {
-      const url = `${env.siteUrl}/auth/confirm?token_hash=${data.properties.hashed_token}&type=recovery&next=/reset-password`;
-      const { data: profile } = await admin.from("profiles").select("full_name").eq("id", data.user.id).maybeSingle();
+      const { data: profile } = await admin.from("profiles").select("full_name, role").eq("id", data.user.id).maybeSingle();
+      // `door` only decides where an expired link sends people back to; a valid
+      // link always signs the account in at the door its role belongs to
+      const hint = doorOf(profile) === "team" ? "&door=team" : "";
+      const url = `${env.siteUrl}/auth/confirm?token_hash=${data.properties.hashed_token}&type=recovery&next=/reset-password${hint}`;
       await sendAccountLink("password_reset", email, profile?.full_name ?? "", url);
     }
   } catch (err) {

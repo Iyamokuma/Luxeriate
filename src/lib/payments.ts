@@ -23,7 +23,7 @@ const FRIENDLY: Record<string, string> = {
   ENROLLMENT_NOT_FOUND: "We couldn't find that package on your account.",
   ENROLLMENT_CLOSED: "This package is already fully paid or no longer active.",
   NOTHING_DUE: "There's nothing left to pay on this package.",
-  INVALID_MONTHS: "Please choose a valid number of months.",
+  INVALID_MONTHS: "Please choose at least one month. Your registration fee is already paid.",
 };
 
 export function friendlyDbError(message: string | undefined, fallback = "Something went wrong. Please try again.") {
@@ -35,6 +35,7 @@ export function friendlyDbError(message: string | undefined, fallback = "Somethi
 /**
  * Create a pending payment for the next `months` unpaid months (plus the
  * registration fee if it hasn't been paid) and open a Paystack transaction.
+ * `months: 0` pays the registration fee alone; the months follow later.
  * The amount is computed by the database, never by the browser.
  */
 export async function startPayment(input: { enrollmentId: string; userId: string; months: number }): Promise<StartPaymentResult> {
@@ -43,12 +44,13 @@ export async function startPayment(input: { enrollmentId: string; userId: string
     return { ok: false, error: "Online payments are not set up yet. Please contact us." };
   }
 
+  const months = Number.isFinite(input.months) ? Math.max(0, Math.min(24, Math.floor(input.months))) : 1;
   const admin = createAdminClient();
   const { data, error } = await admin
     .rpc("prepare_payment", {
       p_enrollment_id: input.enrollmentId,
       p_user_id: input.userId,
-      p_months: Math.max(1, Math.min(24, Math.floor(input.months))),
+      p_months: months,
       p_provider: testMode ? "test" : "paystack",
     })
     .single<{ payment_id: string; reference: string; amount_kobo: number; email: string; includes_registration: boolean; months: number }>();
@@ -71,7 +73,7 @@ export async function startPayment(input: { enrollmentId: string; userId: string
         includes_registration: data.includes_registration,
         cancel_action: `${env.siteUrl}/dashboard`,
         custom_fields: [
-          { display_name: "Months", variable_name: "months", value: String(data.months) },
+          { display_name: "Months", variable_name: "months", value: data.months ? String(data.months) : "Registration only" },
           { display_name: "Includes registration", variable_name: "registration", value: data.includes_registration ? "Yes" : "No" },
         ],
       },

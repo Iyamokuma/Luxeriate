@@ -8,10 +8,12 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardOverview, Greeting } from "@/components/dashboard/overview";
-import { getSession, isStaff } from "@/lib/auth";
+import type { PackageChoice } from "@/components/dashboard/change-package";
+import { getSession, isStaff, type Session } from "@/lib/auth";
 import { getEnrollmentDetail, getMyEnrollments, pickEnrollment } from "@/lib/data/customer";
 import { firstName } from "@/lib/format";
 import { firstParam } from "@/lib/utils";
+import type { EnrollmentOverview } from "@/types/db";
 
 export const metadata: Metadata = { title: "My dashboard" };
 
@@ -55,7 +57,12 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/dashboard"
     );
   }
 
-  const { installments, events, payments, items } = await getEnrollmentDetail(session, e.id, e.package_id);
+  // A plan with no months paid can still move to another package in its cycle.
+  const canChange = (e.status === "pending_payment" || e.status === "active") && e.paid_count === 0 && Number(e.credit_kobo) === 0;
+  const [{ installments, events, payments, items }, packageChoices] = await Promise.all([
+    getEnrollmentDetail(session, e.id, e.package_id),
+    canChange ? getPackageChoices(session, e, enrollments) : Promise.resolve([] as PackageChoice[]),
+  ]);
 
   return (
     <DashboardOverview
@@ -68,8 +75,28 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/dashboard"
       items={items}
       profile={session.profile}
       payParam={firstParam(sp.pay) === "1"}
+      packageChoices={packageChoices}
     />
   );
+}
+
+async function getPackageChoices(session: Session, e: EnrollmentOverview, enrollments: EnrollmentOverview[]): Promise<PackageChoice[]> {
+  const taken = new Set(enrollments.map((x) => x.package_id));
+  const { data } = await session.supabase
+    .from("packages")
+    .select("id, name, tagline, monthly_amount_kobo, duration_months, savings_return_kobo, package_items(count)")
+    .eq("cycle_year", e.cycle_year)
+    .eq("is_open", true)
+    .order("sort_order");
+  type Row = Omit<PackageChoice, "items"> & { package_items: { count: number }[] | null };
+  return ((data ?? []) as Row[])
+    .filter((p) => !taken.has(p.id))
+    .map(({ package_items, ...p }) => ({
+      ...p,
+      monthly_amount_kobo: Number(p.monthly_amount_kobo),
+      savings_return_kobo: Number(p.savings_return_kobo),
+      items: package_items?.[0]?.count ?? 0,
+    }));
 }
 
 function DashboardSkeleton() {

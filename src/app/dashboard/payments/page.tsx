@@ -116,8 +116,8 @@ async function PaymentsContent() {
                         <TR key={p.id}>
                           <TD className="text-ink-900">{formatDateTime(p.paid_at)}</TD>
                           <TD>
-                            {p.months_label ?? "—"}
-                            {p.registration_kobo > 0 && <Badge tone="tide" size="sm" className="ml-2">+ registration</Badge>}
+                            {p.months_label ?? (p.registration_kobo > 0 ? "Registration fee" : "Credit")}
+                            {p.registration_kobo > 0 && p.months_label && <Badge tone="tide" size="sm" className="ml-2">+ registration</Badge>}
                           </TD>
                           <TD>{CHANNEL_LABEL[p.channel ?? ""] ?? p.channel ?? "—"}</TD>
                           <TD className="font-mono text-xs">{p.receipt_number}</TD>

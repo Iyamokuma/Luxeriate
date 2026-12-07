@@ -79,7 +79,7 @@ async function main() {
 
   const pkg = async (slug: string) =>
     (await one<{ id: string }>(`select id from public.packages where slug = $1 and cycle_year = 2027`, [slug]))!.id;
-  const lekki = "00000000-0000-4000-8000-000000000101";
+  const portHarcourt = "00000000-0000-4000-8000-000000000106";
 
   console.log("Sign-up and payments");
 
@@ -92,7 +92,7 @@ async function main() {
   let funmiEnrollment = "";
   await test("create_enrollment builds a 12-month schedule", async () => {
     await as("service_role");
-    funmiEnrollment = (await one<{ id: string }>(`select public.create_enrollment($1, $2, $3) as id`, [funmi, await pkg("diamond-pro"), lekki]))!.id;
+    funmiEnrollment = (await one<{ id: string }>(`select public.create_enrollment($1, $2, $3) as id`, [funmi, await pkg("diamond-pro"), portHarcourt]))!.id;
     const rows = await all<{ month_index: number; due_date: string }>(
       `select month_index, due_date::text from public.installments where enrollment_id = $1 order by month_index`, [funmiEnrollment]);
     assert.equal(rows.length, 12);
@@ -102,7 +102,7 @@ async function main() {
   });
 
   await test("duplicate enrollment on the same package is rejected", async () => {
-    await assert.rejects(db.query(`select public.create_enrollment($1, $2, $3)`, [funmi, await pkg("diamond-pro"), lekki]), /ALREADY_ENROLLED/);
+    await assert.rejects(db.query(`select public.create_enrollment($1, $2, $3)`, [funmi, await pkg("diamond-pro"), portHarcourt]), /ALREADY_ENROLLED/);
   });
 
   let ref1 = "";
@@ -145,8 +145,8 @@ async function main() {
     const v = await one<{ referrer_name: string }>(`select * from public.validate_referral_code('funmi2027')`);
     assert.equal(v!.referrer_name, "Funmi A.");
     await as("service_role");
-    await assert.rejects(db.query(`select public.create_enrollment($1, $2, $3, 'NOPE2027')`, [tunde, await pkg("gold"), lekki]), /REFERRAL_INVALID/);
-    tundeEnrollment = (await one<{ id: string }>(`select public.create_enrollment($1, $2, $3, 'funmi2027') as id`, [tunde, await pkg("gold"), lekki]))!.id;
+    await assert.rejects(db.query(`select public.create_enrollment($1, $2, $3, 'NOPE2027')`, [tunde, await pkg("gold"), portHarcourt]), /REFERRAL_INVALID/);
+    tundeEnrollment = (await one<{ id: string }>(`select public.create_enrollment($1, $2, $3, 'funmi2027') as id`, [tunde, await pkg("gold"), portHarcourt]))!.id;
     const p = await one<{ reference: string; amount_kobo: string }>(`select * from public.prepare_payment($1, $2, 2)`, [tundeEnrollment, tunde]);
     assert.equal(Number(p!.amount_kobo), 300_000 + 2 * 2_250_000);
     const r = (await one<{ r: Record<string, unknown> }>(`select public.finalize_payment($1, $2) as r`, [p!.reference, p!.amount_kobo]))!.r;
@@ -219,6 +219,16 @@ async function main() {
     assert.equal(p.length, 9);
     await assert.rejects(db.query(`select id from public.enrollments`), /permission denied/);
     await assert.rejects(db.query(`select id from public.profiles`), /permission denied/);
+  });
+
+  await test("visitors see the Port Harcourt and Benin City hubs, the terms and contacts", async () => {
+    const cps = await all<{ name: string; state: string }>(`select name, state from public.collection_points where is_active order by sort_order`);
+    assert.deepEqual(cps.map((c) => [c.name, c.state]), [["Port Harcourt", "Rivers"], ["Benin City", "Edo"]]);
+    const s = await one<{ terms_content: string; support_email: string; whatsapp_number: string }>(
+      `select terms_content, support_email, whatsapp_number from public.app_settings`);
+    assert.match(s!.terms_content, /## 22\. Official Contact Information/);
+    assert.equal(s!.support_email, "luxuriateenterprise@gmail.com");
+    assert.equal(s!.whatsapp_number, "07036928121");
   });
 
   await test("staff permissions are enforced", async () => {
@@ -300,6 +310,90 @@ async function main() {
     assert.equal(states.filter((s) => s.state === "paid").length, 4);
     await as("service_role");
     await all(`select * from public.reminder_candidates()`);
+  });
+
+  console.log("\nRegistration only and package changes");
+
+  await as("postgres");
+  const kemi = await mkUser("kemi@example.com", "Kemi Ola");
+  let kemiEnrollment = "";
+
+  await test("the registration fee can be paid on its own and opens the account", async () => {
+    await as("service_role");
+    kemiEnrollment = (await one<{ id: string }>(`select public.create_enrollment($1, $2, $3) as id`, [kemi, await pkg("bronze"), portHarcourt]))!.id;
+    const p = await one<{ reference: string; amount_kobo: string; includes_registration: boolean; months: number }>(
+      `select * from public.prepare_payment($1, $2, 0)`, [kemiEnrollment, kemi]);
+    assert.equal(Number(p!.amount_kobo), 300_000);
+    assert.equal(p!.includes_registration, true);
+    assert.equal(Number(p!.months), 0);
+    const r = (await one<{ r: Record<string, unknown> }>(`select public.finalize_payment($1, 300000) as r`, [p!.reference]))!.r;
+    assert.equal(r.activated, true);
+    assert.equal(r.months_paid, 0);
+    assert.equal(r.needs_review, false);
+    assert.match(String(r.customer_code), /^LUX-2027-\d{6}$/);
+    const lines = await all<{ line_type: string; amount_kobo: string }>(
+      `select line_type, amount_kobo from public.payment_lines where payment_id = $1`, [r.payment_id]);
+    assert.deepEqual(lines.map((l) => [l.line_type, Number(l.amount_kobo)]), [["registration_fee", 300_000]]);
+    const e = await one<{ status: string; paid: number }>(
+      `select e.status, (select count(*) from public.installments i where i.enrollment_id = e.id and i.paid_at is not null)::int as paid
+       from public.enrollments e where e.id = $1`, [kemiEnrollment]);
+    assert.equal(e!.status, "active");
+    assert.equal(Number(e!.paid), 0);
+  });
+
+  await test("procurement narrows to one package and to customers who have paid a month", async () => {
+    await as("authenticated", owner);
+    const riceOf = (rows: { item_name: string; total_quantity: string; customers: string }[]) => rows.find((r) => r.item_name === "Rice (parboiled)");
+    const everyone = await all<{ item_name: string; total_quantity: string; customers: string }>(`select * from public.procurement_totals(2027)`);
+    assert.equal(Number(riceOf(everyone)!.total_quantity), 125); // 50 Diamond Pro + 50 Gold + 25 Bronze (registration only)
+    const paying = await all<{ item_name: string; total_quantity: string; customers: string }>(
+      `select * from public.procurement_totals(2027, array['active','completed']::public.enrollment_status[], null, 1)`);
+    assert.equal(Number(riceOf(paying)!.total_quantity), 100);
+    const bronze = await all<{ item_name: string; total_quantity: string; customers: string }>(
+      `select * from public.procurement_totals(2027, array['active','completed']::public.enrollment_status[], $1::uuid)`, [await pkg("bronze")]);
+    assert.equal(Number(riceOf(bronze)!.total_quantity), 25);
+    assert.equal(Number(riceOf(bronze)!.customers), 1);
+    const bronzePaying = await all(
+      `select * from public.procurement_totals(2027, array['active','completed']::public.enrollment_status[], $1::uuid, 1)`, [await pkg("bronze")]);
+    assert.equal(bronzePaying.length, 0);
+  });
+
+  await test("once registered, a payment must include at least one month", async () => {
+    await as("service_role");
+    await assert.rejects(db.query(`select * from public.prepare_payment($1, $2, 0)`, [kemiEnrollment, kemi]), /INVALID_MONTHS/);
+  });
+
+  await test("customers can't change their package through the API directly", async () => {
+    const silver = await pkg("silver");
+    await as("authenticated", kemi);
+    await assert.rejects(db.query(`select public.change_enrollment_package($1, $2, $3)`, [kemiEnrollment, kemi, silver]), /permission denied/);
+  });
+
+  await test("before the first month a customer can move package and keep their registration", async () => {
+    await as("service_role");
+    const gold = await pkg("gold");
+    await assert.rejects(db.query(`select public.change_enrollment_package($1, $2, $3)`, [kemiEnrollment, tunde, gold]), /ENROLLMENT_NOT_FOUND/);
+    const r = (await one<{ r: Record<string, unknown> }>(`select public.change_enrollment_package($1, $2, $3) as r`, [kemiEnrollment, kemi, gold]))!.r;
+    assert.equal(r.from_package, "Bronze");
+    assert.equal(r.to_package, "Gold");
+    const e = await one<{ package_id: string; monthly_amount_kobo: string; registration_paid_at: string | null }>(
+      `select package_id, monthly_amount_kobo, registration_paid_at from public.enrollments where id = $1`, [kemiEnrollment]);
+    assert.equal(e!.package_id, gold);
+    assert.equal(Number(e!.monthly_amount_kobo), 2_250_000);
+    assert.ok(e!.registration_paid_at, "the registration fee stays paid");
+    const inst = await all<{ amount_kobo: string }>(`select amount_kobo from public.installments where enrollment_id = $1`, [kemiEnrollment]);
+    assert.equal(inst.length, 12);
+    assert.ok(inst.every((i) => Number(i.amount_kobo) === 2_250_000));
+    const p = await one<{ amount_kobo: string; includes_registration: boolean }>(`select * from public.prepare_payment($1, $2, 1)`, [kemiEnrollment, kemi]);
+    assert.equal(Number(p!.amount_kobo), 2_250_000, "no second registration fee");
+    assert.equal(p!.includes_registration, false);
+  });
+
+  await test("after the first month the package is locked", async () => {
+    const p = await one<{ reference: string; amount_kobo: string }>(`select * from public.prepare_payment($1, $2, 1)`, [kemiEnrollment, kemi]);
+    const r = (await one<{ r: Record<string, unknown> }>(`select public.finalize_payment($1, $2) as r`, [p!.reference, p!.amount_kobo]))!.r;
+    assert.equal(r.months_paid, 1);
+    await assert.rejects(db.query(`select public.change_enrollment_package($1, $2, $3)`, [kemiEnrollment, kemi, await pkg("bronze")]), /PLAN_STARTED/);
   });
 
   console.log(`\n\x1b[32m${passed} database tests passed.\x1b[0m\n`);

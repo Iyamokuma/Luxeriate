@@ -7,12 +7,59 @@ import { HeroCollage, MarketBand, PantryStrip } from "@/components/marketing/foo
 import { PantryStage } from "@/components/three/pantry-stage";
 import { FOOD } from "@/lib/food-photos";
 import { THEME_STYLES } from "@/lib/constants";
-import { getCatalog, getCollectionPoints } from "@/lib/data/catalog";
-import { monthName, naira, nairaShort } from "@/lib/format";
+import { getCatalog, getCollectionPoints, getPublicSettings } from "@/lib/data/catalog";
+import { monthName, naira, nairaShort, whatsappLink } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { PackageWithItems } from "@/types/db";
 
 const WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
+
+/** "Why Choose Luxuriate Mart Limited?", as supplied by the business. */
+const WHY_US = [
+  {
+    t: "Affordable and Flexible Payment Plans",
+    d: "Our monthly contribution plans allow you to spread the cost of your foodstuffs throughout the year, making it easier to manage your household budget without the burden of a large, one-time payment.",
+  },
+  {
+    t: "Quality You Can Trust",
+    d: "We are committed to sourcing quality foodstuffs from reputable suppliers, with careful attention to product freshness, safety, packaging and customer satisfaction.",
+  },
+  {
+    t: "Value for Your Money",
+    d: "Through strategic procurement, bulk purchasing and supplier relationships, we strive to provide competitive prices and maximise the value of your contributions.",
+  },
+  {
+    t: "Transparency and Accountability",
+    d: "We believe trust is built through transparency. Our clear payment structure, contribution records and well-defined terms and conditions are designed to give customers confidence and peace of mind.",
+  },
+  {
+    t: "Packages for Every Budget",
+    d: "We offer a variety of foodstuff packages to accommodate different income levels, household sizes and family needs.",
+  },
+  {
+    t: "Convenience and Peace of Mind",
+    d: "Avoid the stress of last-minute festive shopping, crowded markets and the financial pressure of purchasing large quantities of foodstuffs at once.",
+  },
+  {
+    t: "Customer-Centred Service",
+    d: "Your satisfaction is at the heart of our business. We value your feedback and are committed to providing responsive, respectful and professional customer service.",
+  },
+  {
+    t: "Effective Household Financial Planning",
+    d: "Our structured monthly contribution scheme encourages disciplined budgeting and helps families prepare ahead for their end-of-year food needs.",
+  },
+  {
+    t: "Reliable Procurement and Distribution",
+    d: "We prioritise effective planning, organised procurement, careful packaging and timely distribution to deliver a seamless customer experience.",
+  },
+  {
+    t: "Integrity and Commitment",
+    d: "We are committed to building lasting relationships with our customers through honesty, professionalism, continuous improvement and responsible business practices.",
+  },
+];
+
+/** The website highlights, shown as a band under the hero. */
+const HIGHLIGHTS = ["Affordable Payments", "Quality Foodstuffs", "Value for Money", "Transparency", "Reliable Distribution", "Customer Satisfaction"];
 const word = (n: number) => WORDS[n] ?? String(n);
 
 function addMonths(iso: string, n: number) {
@@ -22,7 +69,9 @@ function addMonths(iso: string, n: number) {
 }
 
 export default async function HomePage() {
-  const [{ year, packages }, points] = await Promise.all([getCatalog(), getCollectionPoints()]);
+  const [{ year, packages }, points, settings] = await Promise.all([getCatalog(), getCollectionPoints(), getPublicSettings()]);
+  // "Port Harcourt or Benin City"
+  const hubNames = points.map((p) => p.name).join(points.length > 2 ? ", " : " or ");
   const cheapest = packages.reduce((m, p) => Math.min(m, p.monthly_amount_kobo), Infinity);
   const fee = packages[0]?.registration_fee_kobo ?? 300_000;
   const months = packages[0]?.duration_months ?? 12;
@@ -95,6 +144,17 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {/* ─── Website highlights ───────────────────────────────── */}
+      <section aria-label="Why customers choose Luxuriate" className="border-y border-ink-900/[0.07] bg-cream/70">
+        <ul className="scrollbar-none mx-auto flex max-w-[77.5rem] items-center gap-x-7 gap-y-2 overflow-x-auto px-4 py-4 sm:flex-wrap sm:justify-center sm:px-6 lg:justify-between lg:px-8">
+          {HIGHLIGHTS.map((h) => (
+            <li key={h} className="flex shrink-0 items-center gap-2 font-mono text-[0.6875rem] font-medium uppercase tracking-[0.14em] text-ink-600">
+              <Check className="size-3.5 text-forest-600" strokeWidth={3} /> {h}
+            </li>
+          ))}
+        </ul>
+      </section>
+
       {/* ─── In every box ─────────────────────────────────────── */}
       <section aria-labelledby="in-every-box" className="pb-4 pt-10 sm:pt-16">
         <div className="mx-auto mb-8 flex max-w-[77.5rem] flex-wrap items-end justify-between gap-4 px-4 sm:px-6 lg:px-8">
@@ -131,7 +191,7 @@ export default async function HomePage() {
               [
                 "Collection close to home",
                 points.length > 0
-                  ? `Collect at the point you choose when you join. We have ${points.length} across the country.`
+                  ? `Collect in ${hubNames}: you choose your collection point when you join.`
                   : "Collect at the point you choose when you join, once your package is ready.",
               ],
             ].map(([t, d], i) => (
@@ -299,7 +359,86 @@ export default async function HomePage() {
               ))}
             </dl>
           </div>
-          <DashboardFragments points={points.length} />
+          <DashboardFragments hub={points[0]?.name ?? null} hubNames={hubNames} />
+        </div>
+      </section>
+
+      {/* ─── Why choose us ────────────────────────────────────── */}
+      <section id="why-us" data-dark className="relative isolate scroll-mt-16 overflow-hidden bg-night py-24 text-cream sm:py-32">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(45%_55%_at_0%_0%,rgb(207_158_41/0.12)_0%,transparent_70%),radial-gradient(40%_50%_at_100%_100%,rgb(35_120_76/0.25)_0%,transparent_70%)]"
+        />
+        <div className="mx-auto grid max-w-[77.5rem] gap-14 px-4 sm:px-6 lg:grid-cols-[minmax(0,28rem)_1fr] lg:gap-20 lg:px-8">
+          <div className="lg:sticky lg:top-24 lg:self-start">
+            <SectionLabel dark index="06" label="Why choose us" />
+            <h2 className="mt-5 text-[clamp(2.1rem,4vw,3.25rem)] font-bold leading-[1.04] tracking-[-0.045em] text-[#f7f1e5]">
+              Why choose <span className="text-honey-300">Luxuriate Mart Limited?</span>
+            </h2>
+            <p className="mt-6 text-[1.0625rem] leading-[1.75] text-ink-300">
+              At Luxuriate Mart Limited, we believe that every household deserves access to quality and affordable foodstuffs without
+              unnecessary financial pressure. Our monthly foodstuff contribution scheme is designed to make food shopping easier, more
+              convenient and financially manageable.
+            </p>
+            <p className="mt-4 text-[1.0625rem] leading-[1.75] text-cream">
+              We are more than a foodstuff distribution company; we are your trusted partner in household food planning.
+            </p>
+            <div className="mt-9 rounded-2xl bg-[linear-gradient(140deg,rgb(243_222_163/0.14),rgb(221_179_67/0.06))] p-6 ring-1 ring-inset ring-honey-300/25">
+              <p className="font-mono text-[0.625rem] font-medium uppercase tracking-[0.16em] text-honey-300">Our promise</p>
+              <p className="mt-3 text-[1rem] leading-relaxed text-cream">
+                To make quality foodstuffs more accessible, affordable and convenient while bringing happiness, comfort and abundance to every
+                household we serve.
+              </p>
+              <p className="mt-4 text-sm font-semibold text-honey-200">Luxuriate Mart Limited</p>
+              <p className="text-sm text-ink-300">Bringing flavour, goodness and abundance to every kitchen.</p>
+            </div>
+            {(settings.whatsapp_number || settings.support_phone || settings.support_email) && (
+              <div className="mt-9 rounded-2xl bg-white/[0.04] p-5 ring-1 ring-inset ring-white/10">
+                <p className="font-mono text-[0.625rem] font-medium uppercase tracking-[0.16em] text-ink-400">Talk to us</p>
+                <ul className="mt-3 space-y-2 text-[0.9375rem]">
+                  {settings.whatsapp_number && (
+                    <li>
+                      <a href={whatsappLink(settings.whatsapp_number)} target="_blank" rel="noreferrer" className="font-medium text-cream hover:text-honey-300">
+                        WhatsApp {settings.whatsapp_number}
+                      </a>
+                    </li>
+                  )}
+                  {settings.support_phone && (
+                    <li>
+                      <a href={`tel:${settings.support_phone.replace(/\s/g, "")}`} className="font-medium text-cream hover:text-honey-300">
+                        Call {settings.support_phone}
+                      </a>
+                    </li>
+                  )}
+                  {settings.support_email && (
+                    <li>
+                      <a href={`mailto:${settings.support_email}`} className="break-all font-medium text-cream hover:text-honey-300">
+                        {settings.support_email}
+                      </a>
+                    </li>
+                  )}
+                </ul>
+              </div>
+            )}
+          </div>
+          <ol className="grid gap-x-10 gap-y-9 sm:grid-cols-2">
+            {WHY_US.map((p, i) => (
+              <li key={p.t} className="border-t border-white/15 pt-5">
+                <p className="font-mono text-[0.6875rem] text-honey-400">{String(i + 1).padStart(2, "0")}</p>
+                <p className="mt-3 text-[1.125rem] font-bold tracking-[-0.02em] text-cream">{p.t}</p>
+                <p className="mt-2 text-[0.9375rem] leading-relaxed text-ink-300">{p.d}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div className="mx-auto mt-20 max-w-[77.5rem] px-4 sm:px-6 lg:px-8">
+          <p className="border-t border-white/10 pt-10 text-[clamp(1.6rem,3.4vw,2.6rem)] font-bold leading-tight tracking-[-0.04em] text-[#f7f1e5]">
+            {["Plan Ahead.", "Pay with Ease.", "Eat Well.", "Live Better."].map((w, i) => (
+              <span key={w} className={cn("mr-3 inline-block", i % 2 === 1 && "text-honey-300")}>
+                {w}
+              </span>
+            ))}
+          </p>
         </div>
       </section>
 
@@ -307,7 +446,7 @@ export default async function HomePage() {
       <section id="faq" className="scroll-mt-16 border-t border-ink-900/[0.06] bg-cream py-24 sm:py-32">
         <div className="mx-auto grid max-w-[77.5rem] gap-12 px-4 sm:px-6 lg:grid-cols-[minmax(0,26rem)_1fr] lg:gap-20 lg:px-8">
           <div>
-            <SectionLabel index="06" label="Questions" />
+            <SectionLabel index="07" label="Questions" />
             <h2 className="mt-5 text-[clamp(2.25rem,4.2vw,3.25rem)] font-bold leading-[1.02] tracking-[-0.045em] text-ink-950">Good to know.</h2>
             <p className="mt-5 max-w-sm text-[1.0625rem] leading-[1.7] text-ink-500">
               Can&apos;t find what you need? Reply to any of our emails and a person on our team will get back to you.
@@ -325,7 +464,7 @@ export default async function HomePage() {
               },
               {
                 q: "What does the registration fee cover?",
-                a: `It's a one-time ${naira(fee)} fee paid together with your first month. It's recorded separately from your contributions, so your balance always shows exactly what's going towards your package.`,
+                a: `It's a one-time ${naira(fee)} fee that opens your account and issues your customer ID. Pay it on its own and start your monthly contributions later from your dashboard, or pay it together with your first month. It's recorded separately from your contributions, so your balance always shows exactly what's going towards your package.`,
               },
               {
                 q: "Can I pay for more than one month at once?",
@@ -337,11 +476,19 @@ export default async function HomePage() {
               },
               {
                 q: "When and where do I collect my package?",
-                a: "After your final payment we buy and pack your foodstuff and email you as it moves from Preparing to Ready to Collection scheduled. You collect it at the collection point you chose when you registered.",
+                a: `After your final payment we buy and pack your foodstuff and email you as it moves from Preparing to Ready to Collection scheduled. ${
+                  points.length > 0
+                    ? `You collect it at the collection point you chose when you registered: ${points.map((p) => `${p.name} (${p.address})`).join(" or ")}.`
+                    : "You collect it at the collection point you chose when you registered."
+                } Someone else can collect for you with your authorisation.`,
               },
               {
                 q: "What if I miss a month?",
-                a: "You'll get a friendly reminder, and you can catch up at any time from your dashboard. Our terms and conditions explain the details.",
+                a: "We send a reminder before each due date, and you can catch up at any time from your dashboard. Under our terms, a month paid late attracts a ₦500 late fee. If your salary arrives in the first week of the month, tell us and we can agree a grace period until the 7th. Every contribution, including December's, must be in by 20 November so we can buy and pack in time.",
+              },
+              {
+                q: "Can I get a refund if I change my mind?",
+                a: "Withdrawal requests made on or before 30 June are refunded less one month's contribution, within 30 business days. From 1 July, withdrawals generally aren't accepted because buying for the year has begun. The terms and conditions have the full policy.",
               },
             ].map((f) => (
               <AccordionItem key={f.q} value={f.q}>
@@ -362,13 +509,13 @@ export default async function HomePage() {
           />
           <div aria-hidden className="grid-lines pointer-events-none absolute inset-0 opacity-50 invert [mask-image:linear-gradient(90deg,transparent,black_60%)]" />
           <div className="relative p-8 sm:p-14 lg:p-16">
-            <SectionLabel dark index="07" label={`${cycle} cycle`} />
+            <SectionLabel dark index="08" label={`${cycle} cycle`} />
             <h2 className="mt-5 max-w-lg text-[clamp(2.25rem,4.4vw,3.5rem)] font-bold leading-[1.02] tracking-[-0.045em] text-[#f7f1e5]">
-              Start with {naira(fee)} and your first month.
+              Start with {naira(fee)} today.
             </h2>
             <p className="mt-5 max-w-md text-[1.0625rem] leading-[1.7] text-ink-300">
-              Opening your account takes about three minutes on your phone. Your customer ID arrives by email as soon as your first payment
-              is confirmed.
+              Opening your account takes about three minutes on your phone. Your customer ID arrives by email as soon as your registration is
+              confirmed. Pay your first month then, or later from your dashboard.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-x-7 gap-y-4">
               <PackagesButton variant="light" className="h-[3.25rem] rounded-xl px-6 text-ink-950">
@@ -457,7 +604,7 @@ function YearStrip({ pkg, fee }: { pkg: PackageWithItems; fee: number }) {
   const monthsList = Array.from({ length: n }, (_, i) => addMonths(pkg.start_month, i));
   const steps = [
     { n: "01", t: "Choose", d: "Compare the packages and see every item and quantity before you commit." },
-    { n: "02", t: "Register", d: `A short form, then ${naira(fee)} plus your first month together on Paystack. Your customer ID arrives by email.` },
+    { n: "02", t: "Register", d: `A short form, then ${naira(fee)} on Paystack, on its own or with your first month. Your customer ID arrives by email.` },
     { n: "03", t: "Pay monthly", d: "An email reminder three days before each due date. Pay ahead whenever you like; every payment is receipted." },
     { n: "04", t: "Collect", d: "After your last payment we buy and pack your foodstuff, keep you posted, and you collect at your chosen hub." },
   ];
@@ -528,7 +675,8 @@ function YearStrip({ pkg, fee }: { pkg: PackageWithItems; fee: number }) {
           </div>
         </div>
         <p className="mt-4 text-right font-mono text-[0.6875rem] text-ink-400">
-          Month 1 includes the {naira(fee)} registration fee · contributions total {naira(pkg.monthly_amount_kobo * n)}
+          Month 1 shown with the {naira(fee)} registration fee (it can also be paid on its own first) · contributions total{" "}
+          {naira(pkg.monthly_amount_kobo * n)}
         </p>
       </div>
 
@@ -555,7 +703,7 @@ function YearStrip({ pkg, fee }: { pkg: PackageWithItems; fee: number }) {
             </div>
           ))}
         </div>
-        <p className="mt-3 font-mono text-[0.6875rem] text-ink-400">Month 1 includes the {naira(fee)} registration fee.</p>
+        <p className="mt-3 font-mono text-[0.6875rem] text-ink-400">Month 1 shown with the {naira(fee)} registration fee, which can also be paid on its own first.</p>
       </div>
     </div>
   );
@@ -580,7 +728,7 @@ function Marker({ label }: { label: string }) {
 }
 
 /** Pieces of the real customer dashboard, at full size. */
-function DashboardFragments({ points }: { points: number }) {
+function DashboardFragments({ hub, hubNames }: { hub: string | null; hubNames: string }) {
   return (
     <div className="grid items-start gap-4 sm:grid-cols-2 lg:gap-5">
       {/* receipt */}
@@ -636,7 +784,7 @@ function DashboardFragments({ points }: { points: number }) {
           {[
             ["Preparing", "Mon 6 Dec", "done"],
             ["Ready", "Thu 9 Dec", "done"],
-            ["Collection scheduled", "Sat 11 Dec, 10:00 · Lekki hub", "now"],
+            ["Collection scheduled", `Sat 11 Dec, 10:00${hub ? ` · ${hub}` : ""}`, "now"],
             ["Collected", "", "next"],
           ].map(([t, d, s], i, all) => (
             <li key={t} className="relative flex gap-3.5 pb-5 last:pb-0">
@@ -686,7 +834,7 @@ function DashboardFragments({ points }: { points: number }) {
           </div>
           <p className="text-[0.8125rem] text-forest-100">3 friends joined with your code</p>
         </div>
-        {points > 0 && <p className="mt-5 border-t border-white/10 pt-4 text-[0.75rem] text-forest-200">Collect at any of our {points} hubs</p>}
+        {hubNames && <p className="mt-5 border-t border-white/10 pt-4 text-[0.75rem] text-forest-200">Collect in {hubNames}</p>}
       </div>
       </div>
     </div>

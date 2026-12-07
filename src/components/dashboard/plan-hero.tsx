@@ -3,6 +3,7 @@ import { ArrowDownRight, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { PayButton } from "@/components/dashboard/pay-button";
+import { ChangePackageButton, type PackageChoice } from "@/components/dashboard/change-package";
 import { FULFILMENT_LABEL } from "@/lib/constants";
 import type { PaymentRecord, Standing } from "@/lib/customer-insights";
 import { formatDate, formatMonth, greeting, monthName, naira, percent, plural } from "@/lib/format";
@@ -21,6 +22,7 @@ export function PlanHero({
   standing: s,
   record,
   payParam,
+  packageChoices = [],
 }: {
   name: string;
   enrollments: EnrollmentOverview[];
@@ -29,12 +31,18 @@ export function PlanHero({
   standing: Standing;
   record: PaymentRecord;
   payParam: boolean;
+  /** other open packages this plan may still move to (only before its first month) */
+  packageChoices?: PackageChoice[];
 }) {
   const pct = percent(e.paid_kobo, e.total_kobo);
   const unpaid = installments.filter((i) => !i.paid_at);
   const nextMonths = unpaid.map((i) => formatMonth(i.period_month, "short"));
   const dueKobo = s.kind === "late" || s.kind === "due" ? s.dueNow.reduce((t, i) => t + Number(i.amount_kobo), 0) : 0;
   const pending = e.status === "pending_payment";
+  const regKobo = Number(e.registration_fee_kobo);
+  // Registered, but no month paid yet: the plan starts with the first contribution.
+  const notStarted = e.status === "active" && e.paid_count === 0;
+  const activateKobo = Math.max(0, (regKobo > 0 ? regKobo : Number(e.monthly_amount_kobo)) - Number(e.credit_kobo));
 
   return (
     <section className="space-y-4">
@@ -64,10 +72,16 @@ export function PlanHero({
             </div>
             <p className="mt-7 text-xs font-medium uppercase tracking-[0.14em] text-ink-400">{pending ? "To activate" : "Balance"}</p>
             <p className="tnum mt-1.5 text-[2.5rem] font-semibold leading-none tracking-[-0.04em] sm:text-5xl">
-              {naira(pending ? e.registration_fee_kobo + e.monthly_amount_kobo - e.credit_kobo : e.paid_kobo)}
+              {naira(pending ? activateKobo : e.paid_kobo)}
             </p>
             <p className="tnum mt-2 text-sm text-ink-300">
-              {pending ? `${naira(e.registration_fee_kobo)} registration + first month` : `of ${naira(e.total_kobo)} goal · ${pct}%`}
+              {pending
+                ? regKobo > 0
+                  ? "Registration fee · add your first month now or later"
+                  : "Your first month"
+                : notStarted
+                  ? `Registered · your ${naira(e.total_kobo)} plan starts with your first month`
+                  : `of ${naira(e.total_kobo)} goal · ${pct}%`}
             </p>
           </div>
 
@@ -77,7 +91,7 @@ export function PlanHero({
                 enrollmentId={e.id}
                 monthlyKobo={e.monthly_amount_kobo}
                 remainingMonths={unpaid.length}
-                registrationKobo={e.registration_fee_kobo}
+                registrationKobo={regKobo}
                 creditKobo={e.credit_kobo}
                 nextMonths={nextMonths}
                 variant="leaf"
@@ -93,7 +107,7 @@ export function PlanHero({
                 defaultMonths={s.kind === "late" || s.kind === "due" ? Math.max(1, s.dueNow.length) : 1}
                 nextMonths={nextMonths}
                 variant="leaf"
-                label={dueKobo > 0 ? `Pay ${naira(Math.max(100, dueKobo - e.credit_kobo))}` : "Pay ahead"}
+                label={dueKobo > 0 ? `Pay ${naira(Math.max(100, dueKobo - e.credit_kobo))}` : notStarted ? "Pay first month" : "Pay ahead"}
                 autoOpen={payParam}
               />
             ) : (
@@ -102,6 +116,14 @@ export function PlanHero({
                   Track package <ArrowDownRight />
                 </a>
               </Button>
+            )}
+            {packageChoices.length > 0 && (
+              <ChangePackageButton
+                enrollmentId={e.id}
+                currentName={e.package_name}
+                currentMonthlyKobo={Number(e.monthly_amount_kobo)}
+                choices={packageChoices}
+              />
             )}
             {!pending && (
               <Button asChild variant="outline-light">

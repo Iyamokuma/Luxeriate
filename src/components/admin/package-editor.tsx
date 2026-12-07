@@ -12,7 +12,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Field, Input, Textarea } from "@/components/ui/input";
 import { PackageCard } from "@/components/marketing/package-card";
 import { PACKAGE_THEMES, THEME_STYLES, type PackageTheme } from "@/lib/constants";
-import { naira } from "@/lib/format";
+import { formatDate, naira } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { deletePackage, savePackage } from "@/app/admin/actions/packages";
 import type { PackageWithItems } from "@/types/db";
@@ -29,6 +29,28 @@ const slugify = (s: string) =>
 
 let keySeq = 0;
 const k = () => `i${++keySeq}`;
+
+/** "2027-01" + 11 → "2027-12" */
+function addMonths(ym: string, n: number) {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+/** Months from start to end, both included: Jan–Dec = 12. */
+function monthsInclusive(start: string, end: string) {
+  if (!/^\d{4}-\d{2}$/.test(start) || !/^\d{4}-\d{2}$/.test(end)) return 0;
+  const [sy, sm] = start.split("-").map(Number);
+  const [ey, em] = end.split("-").map(Number);
+  return (ey - sy) * 12 + (em - sm) + 1;
+}
+
+/** The due date in a given month, e.g. 28 Feb 2027 (capped at the month's last day). */
+function dueDate(ym: string, day: number) {
+  const [y, m] = ym.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return formatDate(`${ym}-${String(Math.min(Math.max(1, day || 28), last)).padStart(2, "0")}`);
+}
 
 export function PackageEditor({ pkg, year, customers }: { pkg?: PackageWithItems; year: number; customers: number }) {
   const router = useRouter();
@@ -50,8 +72,8 @@ export function PackageEditor({ pkg, year, customers }: { pkg?: PackageWithItems
     monthly_amount: pkg ? String(pkg.monthly_amount_kobo / 100) : "",
     registration_fee: pkg ? String(pkg.registration_fee_kobo / 100) : "3000",
     savings_return: pkg ? String(pkg.savings_return_kobo / 100) : "0",
-    duration_months: String(pkg?.duration_months ?? 12),
     start_month: pkg?.start_month.slice(0, 7) ?? `${year}-01`,
+    end_month: pkg ? addMonths(pkg.start_month.slice(0, 7), pkg.duration_months - 1) : `${year}-12`,
     due_day: String(pkg?.due_day ?? 28),
     is_open: pkg?.is_open ?? false,
     sort_order: String(pkg?.sort_order ?? 0),
@@ -69,6 +91,9 @@ export function PackageEditor({ pkg, year, customers }: { pkg?: PackageWithItems
     setErrors((e) => ({ ...e, [key]: "" }));
   };
 
+  const duration = monthsInclusive(f.start_month, f.end_month);
+  const durationOk = duration >= 1 && duration <= 24;
+
   const preview = useMemo<PackageWithItems>(
     () => ({
       id: pkg?.id ?? "preview",
@@ -82,7 +107,7 @@ export function PackageEditor({ pkg, year, customers }: { pkg?: PackageWithItems
       monthly_amount_kobo: Math.round(Number(f.monthly_amount || 0) * 100),
       registration_fee_kobo: Math.round(Number(f.registration_fee || 0) * 100),
       savings_return_kobo: Math.round(Number(f.savings_return || 0) * 100),
-      duration_months: Number(f.duration_months || 12),
+      duration_months: durationOk ? duration : 12,
       start_month: `${f.start_month}-01`,
       due_day: Number(f.due_day || 28),
       is_open: f.is_open,
@@ -93,7 +118,7 @@ export function PackageEditor({ pkg, year, customers }: { pkg?: PackageWithItems
         .filter((i) => i.name && Number(i.quantity) > 0)
         .map((i, idx) => ({ id: i.key, package_id: "preview", name: i.name, quantity: Number(i.quantity), unit: i.unit, sort_order: idx })),
     }),
-    [f, items, pkg?.id],
+    [f, items, pkg?.id, duration, durationOk],
   );
 
   const move = (i: number, d: -1 | 1) =>
@@ -168,8 +193,9 @@ export function PackageEditor({ pkg, year, customers }: { pkg?: PackageWithItems
         <div className="flex items-start gap-3 rounded-2xl border border-ember-200 bg-ember-50 px-5 py-4 text-sm text-ember-700">
           <Info className="mt-0.5 size-4 shrink-0" />
           <p>
-            <span className="font-semibold">{customers} customer{customers === 1 ? " is" : "s are"} on this package.</span> Price, fee and savings changes
-            apply to new sign-ups only; existing customers keep the amounts they signed up with. Food item changes update everyone&apos;s procurement list.
+            <span className="font-semibold">{customers} customer{customers === 1 ? " is" : "s are"} on this package.</span> Price, fee, savings and date
+            changes apply to new sign-ups only; existing customers keep the amounts and schedule they signed up with. Food item changes update
+            everyone&apos;s procurement list.
           </p>
         </div>
       )}
@@ -218,20 +244,44 @@ export function PackageEditor({ pkg, year, customers }: { pkg?: PackageWithItems
               <Field label="Savings return" htmlFor="savings_return" error={errors.savings_return} hint="0 if none">
                 <Input id="savings_return" inputMode="numeric" prefix="₦" value={f.savings_return} onChange={(e) => set("savings_return", e.target.value.replace(/[^\d.]/g, ""))} />
               </Field>
-              <Field label="First contribution month" htmlFor="start_month" error={errors.start_month}>
+              <Field label="Contribution starts" htmlFor="start_month" error={errors.start_month} hint="First month customers pay for">
                 <Input id="start_month" type="month" value={f.start_month} onChange={(e) => set("start_month", e.target.value)} />
               </Field>
-              <Field label="Number of months" htmlFor="duration_months" error={errors.duration_months}>
-                <Input id="duration_months" type="number" min={1} max={24} value={f.duration_months} onChange={(e) => set("duration_months", e.target.value)} />
+              <Field
+                label="Contribution ends"
+                htmlFor="end_month"
+                error={errors.end_month ?? (!durationOk && f.end_month ? "Must be 1 to 24 months after the start" : undefined)}
+                hint={durationOk ? `Last month · ${duration} month${duration === 1 ? "" : "s"} in all` : "Last month customers pay for"}
+              >
+                <Input id="end_month" type="month" value={f.end_month} min={f.start_month} onChange={(e) => set("end_month", e.target.value)} />
               </Field>
               <Field label="Due day of month" htmlFor="due_day" error={errors.due_day} hint="1 to 28">
                 <Input id="due_day" type="number" min={1} max={28} value={f.due_day} onChange={(e) => set("due_day", e.target.value)} />
               </Field>
-              <div className="rounded-2xl bg-sand/70 px-4 py-3 text-sm text-ink-600 sm:col-span-3">
-                Customers pay <span className="tnum font-semibold text-ink-900">{naira(preview.registration_fee_kobo + preview.monthly_amount_kobo)}</span> at
-                sign-up, then <span className="tnum font-semibold text-ink-900">{naira(preview.monthly_amount_kobo)}</span> a month.{" "}
-                <span className="tnum font-semibold text-ink-900">{naira(preview.monthly_amount_kobo * preview.duration_months)}</span> in contributions over{" "}
-                {preview.duration_months} months.
+              <div className="space-y-1 rounded-2xl bg-sand/70 px-4 py-3 text-sm text-ink-600 sm:col-span-3">
+                {durationOk ? (
+                  <>
+                    <p>
+                      First payment due <span className="font-semibold text-ink-900">{dueDate(f.start_month, Number(f.due_day))}</span>, last payment due{" "}
+                      <span className="font-semibold text-ink-900">{dueDate(f.end_month, Number(f.due_day))}</span>.
+                    </p>
+                    <p>
+                      Customers register for <span className="tnum font-semibold text-ink-900">{naira(preview.registration_fee_kobo)}</span>
+                      {preview.registration_fee_kobo > 0 && (
+                        <>
+                          {" "}
+                          (or <span className="tnum font-semibold text-ink-900">{naira(preview.registration_fee_kobo + preview.monthly_amount_kobo)}</span> with
+                          their first month)
+                        </>
+                      )}
+                      , then pay <span className="tnum font-semibold text-ink-900">{naira(preview.monthly_amount_kobo)}</span> a month:{" "}
+                      <span className="tnum font-semibold text-ink-900">{naira(preview.monthly_amount_kobo * duration)}</span> in contributions over {duration}{" "}
+                      month{duration === 1 ? "" : "s"}.
+                    </p>
+                  </>
+                ) : (
+                  <p>Choose when contributions start and end (up to 24 months).</p>
+                )}
               </div>
             </CardContent>
           </Card>

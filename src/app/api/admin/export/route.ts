@@ -4,6 +4,7 @@ import { can, getSession, isStaff } from "@/lib/auth";
 import { CHANNEL_LABEL, ENROLLMENT_LABEL, INSTALLMENT_LABEL, type Permission } from "@/lib/constants";
 import { formatMonth } from "@/lib/format";
 import { ReportDocument } from "@/lib/pdf/report";
+import { procurementScope } from "@/lib/procurement";
 import { buildWorkbook, fileResponse } from "@/lib/xlsx";
 import { escapeFilter } from "@/lib/utils";
 import type { EnrollmentOverview, InstallmentOverview, MonthlyCollection, PaymentOverview, ProcurementRow } from "@/types/db";
@@ -53,6 +54,7 @@ export async function GET(request: NextRequest) {
       let qb = db.from("enrollment_overview").select("*").eq("cycle_year", year);
       if (q) qb = qb.or(`full_name.ilike.%${q}%,phone.ilike.%${q}%,customer_code.ilike.%${q}%,email.ilike.%${q}%`);
       if (status === "late") qb = qb.eq("status", "active").gt("late_count", 0);
+      else if (status === "registered") qb = qb.eq("status", "active").eq("paid_count", 0);
       else if (status) qb = qb.eq("status", status);
       else qb = qb.neq("status", "cancelled");
       if (sp.get("package")) qb = qb.eq("package_id", sp.get("package")!);
@@ -170,10 +172,15 @@ export async function GET(request: NextRequest) {
   }
 
   if (type === "procurement") {
-    const statuses = sp.get("scope") === "completed" ? ["completed"] : ["active", "completed"];
-    const { data } = await db.rpc("procurement_totals", { p_cycle_year: year, p_statuses: statuses });
+    const scope = procurementScope(sp.get("scope"));
+    const packageId = /^[0-9a-f-]{36}$/i.test(sp.get("package") ?? "") ? sp.get("package")! : null;
+    const [{ data }, { data: pkg }] = await Promise.all([
+      db.rpc("procurement_totals", { p_cycle_year: year, p_statuses: scope.statuses, p_package_id: packageId, p_min_paid_months: scope.minPaid }),
+      packageId ? db.from("packages").select("name, slug").eq("id", packageId).maybeSingle() : Promise.resolve({ data: null }),
+    ]);
     const rows = (data ?? []) as ProcurementRow[];
-    const subtitle = `${year} cycle · ${statuses.length === 1 ? "completed customers only" : "all contributing customers"}`;
+    const subtitle = `${year} cycle${pkg ? ` · ${pkg.name} only` : ""} · ${scope.label}`;
+    const fileBase = `procurement-${year}${pkg ? `-${pkg.slug}` : ""}-${stamp}`;
     if (format === "pdf") {
       const buf = await renderToBuffer(
         ReportDocument({
@@ -205,7 +212,7 @@ export async function GET(request: NextRequest) {
           ],
         }),
       );
-      return fileResponse(buf, `procurement-${year}-${stamp}.pdf`, "pdf");
+      return fileResponse(buf, `${fileBase}.pdf`, "pdf");
     }
     const packages = [...new Set(rows.flatMap((r) => r.breakdown.map((b) => b.package)))];
     const buf = await buildWorkbook(`Procurement ${year}`, [
@@ -225,7 +232,7 @@ export async function GET(request: NextRequest) {
         })),
       },
     ]);
-    return fileResponse(buf, `procurement-${year}-${stamp}.xlsx`, "xlsx");
+    return fileResponse(buf, `${fileBase}.xlsx`, "xlsx");
   }
 
   // report
