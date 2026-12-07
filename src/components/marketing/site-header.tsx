@@ -113,8 +113,10 @@ export function SiteHeader() {
               >
                 <Link href="/login">Log in</Link>
               </Button>
-              <Button variant={onDark ? "light" : "ink"} size="sm" className="h-10 px-4" onClick={() => openPackages()}>
-                <Plus className="size-3.5" strokeWidth={2.75} /> Join now
+              <Button asChild variant={onDark ? "light" : "ink"} size="sm" className="h-10 px-4">
+                <Link href="/join">
+                  <Plus className="size-3.5" strokeWidth={2.75} /> Join us
+                </Link>
               </Button>
             </>
           )}
@@ -168,16 +170,10 @@ export function SiteHeader() {
               </Button>
             ) : (
               <>
-                <Button
-                  size="lg"
-                  variant="ink"
-                  block
-                  onClick={() => {
-                    setOpen(false);
-                    openPackages();
-                  }}
-                >
-                  Choose a package
+                <Button asChild size="lg" variant="ink" block>
+                  <Link href="/join" onClick={() => setOpen(false)}>
+                    Join us
+                  </Link>
                 </Button>
                 <Button asChild size="lg" variant="secondary" block>
                   <Link href="/login" onClick={() => setOpen(false)}>Log in</Link>

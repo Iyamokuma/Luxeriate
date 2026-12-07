@@ -23,16 +23,17 @@ export async function GET(request: Request, ctx: RouteContext<"/api/receipts/[id
   const { data: p } = await db.from("payment_overview").select("*").eq("id", id).eq("status", "success").maybeSingle<PaymentOverview>();
   if (!p || !p.receipt_number || !p.paid_at) return new Response("Receipt not found.", { status: 404 });
 
+  // A registration paid on its own has no plan, so there's no progress to show.
+  const planId = p.enrollment_id;
   const [{ data: lines }, { data: enrollment }, { data: settings }, { data: earlier }] = await Promise.all([
     db.from("payment_lines").select("line_type, amount_kobo, description, created_at").eq("payment_id", id).order("created_at"),
-    db.from("enrollment_overview").select("total_kobo, duration_months").eq("id", p.enrollment_id).single(),
+    planId
+      ? db.from("enrollment_overview").select("total_kobo, duration_months").eq("id", planId).single()
+      : Promise.resolve({ data: null }),
     db.from("app_settings").select("business_name, support_email, support_phone").eq("id", 1).single(),
-    db
-      .from("payment_overview")
-      .select("contribution_kobo, months_covered, paid_at")
-      .eq("enrollment_id", p.enrollment_id)
-      .eq("status", "success")
-      .lte("paid_at", p.paid_at),
+    planId
+      ? db.from("payment_overview").select("contribution_kobo, months_covered, paid_at").eq("enrollment_id", planId).eq("status", "success").lte("paid_at", p.paid_at)
+      : Promise.resolve({ data: [] as { contribution_kobo: number; months_covered: number }[] }),
   ]);
 
   const paidSoFar = (earlier ?? []).reduce((s, r) => s + Number(r.contribution_kobo), 0);
@@ -60,6 +61,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/receipts/[id
       totalDueKobo: Number(enrollment?.total_kobo ?? 0),
       paidCount,
       duration: Number(enrollment?.duration_months ?? 12),
+      registrationOnly: !planId,
     }),
   );
 

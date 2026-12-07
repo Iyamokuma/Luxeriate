@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Download, Pencil, ShoppingCart, Users } from "lucide-react";
+import { Download, MessageCircle, Pencil, ShoppingCart, UserRoundPlus, Users } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,11 +14,11 @@ import { PageHeader } from "@/components/admin/page-header";
 import { Pagination, SearchBox, SegmentFilter, SelectFilter, YearSwitcher } from "@/components/admin/url-controls";
 import { can, requireStaff } from "@/lib/auth";
 import { getCycleYears } from "@/lib/data/admin";
-import { registrationOnlyReady } from "@/lib/db-features";
+import { membershipReady } from "@/lib/db-features";
 import { ENROLLMENT_LABEL, PAGE_SIZE } from "@/lib/constants";
-import { contributionPeriod, formatDate, naira, percent } from "@/lib/format";
+import { contributionPeriod, firstName, formatDate, naira, percent, whatsappLink } from "@/lib/format";
 import { escapeFilter, firstParam } from "@/lib/utils";
-import type { EnrollmentOverview, Package } from "@/types/db";
+import type { EnrollmentOverview, MemberOverview, Package } from "@/types/db";
 
 export const metadata: Metadata = { title: "Customers" };
 
@@ -42,12 +42,13 @@ async function CustomersContent({ searchParams }: { searchParams: PageProps<"/ad
   const pkg = firstParam(sp.package) ?? "";
   const point = firstParam(sp.point) ?? "";
   const page = Math.max(1, Number(firstParam(sp.page) ?? 1) || 1);
+  // "No package yet": registered customers who haven't joined a package (a different list)
+  const membersView = status === "nopackage";
 
   let query = db.from("enrollment_overview").select("*", { count: "exact" }).eq("cycle_year", year);
   if (q) query = query.or(`full_name.ilike.%${q}%,phone.ilike.%${q}%,customer_code.ilike.%${q}%,email.ilike.%${q}%`);
   if (status === "late") query = query.eq("status", "active").gt("late_count", 0);
-  else if (status === "registered") query = query.eq("status", "active").eq("paid_count", 0);
-  else if (status) query = query.eq("status", status);
+  else if (status && !membersView) query = query.eq("status", status);
   else query = query.neq("status", "cancelled");
   if (pkg) query = query.eq("package_id", pkg);
   if (point) query = query.eq("collection_point_id", point);
@@ -56,8 +57,7 @@ async function CustomersContent({ searchParams }: { searchParams: PageProps<"/ad
   const countFor = (s: string, packageId: string) => {
     let c = db.from("enrollment_overview").select("id", { count: "exact", head: true }).eq("cycle_year", year);
     if (s === "late") c = c.eq("status", "active").gt("late_count", 0);
-    else if (s === "registered") c = c.eq("status", "active").eq("paid_count", 0);
-    else if (s) c = c.eq("status", s);
+    else if (s && s !== "nopackage") c = c.eq("status", s);
     else c = c.neq("status", "cancelled");
     if (packageId) c = c.eq("package_id", packageId);
     if (point) c = c.eq("collection_point_id", point);
@@ -77,15 +77,32 @@ async function CustomersContent({ searchParams }: { searchParams: PageProps<"/ad
     Package,
     "id" | "name" | "monthly_amount_kobo" | "registration_fee_kobo" | "savings_return_kobo" | "start_month" | "duration_months" | "is_open"
   >[];
-  const statusKeys = ["", "active", "registered", "late", "pending_payment", "completed", "cancelled"] as const;
+  const statusKeys = ["", "active", "late", "pending_payment", "completed", "cancelled"] as const;
   const [statusCounts, packageCounts, allPackagesCount, filtersReady] = await Promise.all([
     Promise.all(statusKeys.map((s) => countFor(s, pkg))),
     Promise.all(packageList.map((p) => countFor(status, p.id))),
     countFor(status, ""),
-    registrationOnlyReady(),
+    membershipReady(),
   ]);
   const rows = (data ?? []) as EnrollmentOverview[];
-  const [all, active, registered, late, pending, completed, cancelled] = statusCounts.map((c) => c.count ?? 0);
+  const [all, active, late, pending, completed, cancelled] = statusCounts.map((c) => c.count ?? 0);
+
+  // Registered customers without a package (needs migration 20261207000100)
+  const memberQuery = () => {
+    let mq = db.from("member_overview").select("*", { count: "exact" }).eq("plans", 0);
+    if (q) mq = mq.or(`full_name.ilike.%${q}%,phone.ilike.%${q}%,customer_code.ilike.%${q}%,email.ilike.%${q}%`);
+    if (point) mq = mq.eq("preferred_collection_point_id", point);
+    return mq;
+  };
+  const [{ count: noPackageCount }, members] = filtersReady
+    ? await Promise.all([
+        db.from("member_overview").select("id", { count: "exact", head: true }).eq("plans", 0),
+        membersView
+          ? memberQuery().order("registration_paid_at", { ascending: false }).range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
+          : Promise.resolve({ data: [] as MemberOverview[], count: 0 }),
+      ])
+    : [{ count: 0 }, { data: [] as MemberOverview[], count: 0 }];
+  const memberRows = (members.data ?? []) as MemberOverview[];
   const selected = packageList.find((p) => p.id === pkg);
 
   const exportQs = new URLSearchParams({ type: "customers", year: String(year), ...(q && { q }), ...(status && { status }), ...(pkg && { package: pkg }), ...(point && { point }) });
@@ -93,8 +110,14 @@ async function CustomersContent({ searchParams }: { searchParams: PageProps<"/ad
   return (
     <div className="space-y-6">
       <PageHeader
-        title={selected ? `${selected.name} customers` : "Customers"}
-        description={selected ? `Everyone on the ${selected.name} package for the ${year} cycle.` : "Everyone who has registered for a package this cycle."}
+        title={membersView ? "Registered, no package yet" : selected ? `${selected.name} customers` : "Customers"}
+        description={
+          membersView
+            ? "They paid the registration fee but haven't joined a package yet. A friendly call or WhatsApp helps them choose."
+            : selected
+              ? `Everyone on the ${selected.name} package for the ${year} cycle.`
+              : "Everyone who has registered for a package this cycle."
+        }
         actions={
           <>
             <YearSwitcher years={years} year={year} />
@@ -107,7 +130,7 @@ async function CustomersContent({ searchParams }: { searchParams: PageProps<"/ad
         }
       />
 
-      {packageList.length > 0 && (
+      {!membersView && packageList.length > 0 && (
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-400">By package</p>
           <SegmentFilter
@@ -120,7 +143,7 @@ async function CustomersContent({ searchParams }: { searchParams: PageProps<"/ad
         </div>
       )}
 
-      {selected && (
+      {selected && !membersView && (
         <Card className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="min-w-0">
             <p className="flex items-center gap-2 font-semibold text-ink-900">
@@ -159,7 +182,7 @@ async function CustomersContent({ searchParams }: { searchParams: PageProps<"/ad
         options={[
           { value: "", label: "All", count: all },
           { value: "active", label: "Active", count: active },
-          { value: "registered", label: "Registered only", count: registered },
+          ...(filtersReady ? [{ value: "nopackage", label: "No package yet", count: noPackageCount ?? 0 }] : []),
           { value: "late", label: "Behind", count: late },
           { value: "pending_payment", label: "Awaiting payment", count: pending },
           { value: "completed", label: "Completed", count: completed },
@@ -174,7 +197,9 @@ async function CustomersContent({ searchParams }: { searchParams: PageProps<"/ad
             <SelectFilter param="point" label="All collection points" options={(points.data ?? []).map((p) => ({ value: p.id, label: p.name }))} />
           </div>
         </div>
-        {rows.length === 0 ? (
+        {membersView ? (
+          <MembersTable rows={memberRows} searching={Boolean(q)} />
+        ) : rows.length === 0 ? (
           <EmptyState icon={<Users />} title={q ? "No customers match your search" : "No customers yet"} description={q ? "Try a different name, phone number or ID." : "New registrations will appear here."} />
         ) : (
           <TableWrap>
@@ -237,8 +262,72 @@ async function CustomersContent({ searchParams }: { searchParams: PageProps<"/ad
             </Table>
           </TableWrap>
         )}
-        <Pagination page={page} pageSize={PAGE_SIZE} total={count ?? 0} />
+        <Pagination page={page} pageSize={PAGE_SIZE} total={(membersView ? members.count : count) ?? 0} />
       </Card>
     </div>
+  );
+}
+
+/** Registered customers who haven't joined a package yet, with a quick way to reach them. */
+function MembersTable({ rows, searching }: { rows: MemberOverview[]; searching: boolean }) {
+  if (rows.length === 0) {
+    return (
+      <EmptyState
+        icon={<UserRoundPlus />}
+        title={searching ? "No one matches your search" : "Everyone registered has a package"}
+        description={searching ? "Try a different name, phone number or ID." : "People who pay only the registration fee appear here until they join a package."}
+      />
+    );
+  }
+  return (
+    <TableWrap>
+      <Table>
+        <THead>
+          <tr>
+            <TH>Customer</TH>
+            <TH>Customer ID</TH>
+            <TH>Registered</TH>
+            <TH>Collects at</TH>
+            <TH>Location</TH>
+            <TH className="text-right">Reach out</TH>
+          </tr>
+        </THead>
+        <tbody>
+          {rows.map((m) => (
+            <TR key={m.id}>
+              <TD>
+                <div className="flex items-center gap-3">
+                  <Avatar name={m.full_name} />
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-ink-900">{m.full_name}</span>
+                    <span className="block text-xs text-ink-400">{m.phone ?? m.email}</span>
+                  </span>
+                </div>
+              </TD>
+              <TD className="font-mono text-xs text-ink-600">{m.customer_code ?? "—"}</TD>
+              <TD className="text-ink-500">{formatDate(m.registration_paid_at)}</TD>
+              <TD>{m.preferred_collection_point_name ?? "—"}</TD>
+              <TD className="text-ink-500">{[m.lga, m.state].filter(Boolean).join(", ") || "—"}</TD>
+              <TD className="text-right">
+                {(m.whatsapp || m.phone) && (
+                  <Button asChild variant="ghost" size="sm">
+                    <a
+                      href={whatsappLink(
+                        m.whatsapp ?? m.phone,
+                        `Hello ${firstName(m.full_name)}, thank you for registering with Luxuriate Foodstuff. Have you chosen your package yet? We're happy to help you pick one.`,
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <MessageCircle className="text-[#25D366]" /> WhatsApp
+                    </a>
+                  </Button>
+                )}
+              </TD>
+            </TR>
+          ))}
+        </tbody>
+      </Table>
+    </TableWrap>
   );
 }

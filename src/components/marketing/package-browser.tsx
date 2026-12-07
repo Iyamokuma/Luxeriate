@@ -272,8 +272,8 @@ function PackagePanel({
           title: `Register for ${naira(fee)}`,
           body: (
             <>
-              The one-time registration fee opens your account. Add {dueNowLabel} at the same time, or pay it later from your dashboard. Pay by
-              card, bank transfer or USSD on Paystack&apos;s secure checkout.
+              The one-time registration fee opens your account. Pay it with {dueNowLabel} to start {pkg.name} today, or register on its own and choose
+              your package later from your dashboard. Pay by card, bank transfer or USSD on Paystack&apos;s secure checkout.
             </>
           ),
         }

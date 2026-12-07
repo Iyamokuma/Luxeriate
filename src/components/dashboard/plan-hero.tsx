@@ -3,7 +3,6 @@ import { ArrowDownRight, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { PayButton } from "@/components/dashboard/pay-button";
-import { ChangePackageButton, type PackageChoice } from "@/components/dashboard/change-package";
 import { FULFILMENT_LABEL } from "@/lib/constants";
 import type { PaymentRecord, Standing } from "@/lib/customer-insights";
 import { formatDate, formatMonth, greeting, monthName, naira, percent, plural } from "@/lib/format";
@@ -22,8 +21,6 @@ export function PlanHero({
   standing: s,
   record,
   payParam,
-  packageChoices = [],
-  registrationOnly = false,
 }: {
   name: string;
   enrollments: EnrollmentOverview[];
@@ -32,10 +29,6 @@ export function PlanHero({
   standing: Standing;
   record: PaymentRecord;
   payParam: boolean;
-  /** other open packages this plan may still move to (only before its first month) */
-  packageChoices?: PackageChoice[];
-  /** the database can take the registration fee on its own (see lib/db-features) */
-  registrationOnly?: boolean;
 }) {
   const pct = percent(e.paid_kobo, e.total_kobo);
   const unpaid = installments.filter((i) => !i.paid_at);
@@ -45,8 +38,8 @@ export function PlanHero({
   const regKobo = Number(e.registration_fee_kobo);
   // Registered, but no month paid yet: the plan starts with the first contribution.
   const notStarted = e.status === "active" && e.paid_count === 0;
-  const feeAlone = registrationOnly && regKobo > 0;
-  const activateKobo = Math.max(0, (feeAlone ? regKobo : regKobo + Number(e.monthly_amount_kobo)) - Number(e.credit_kobo));
+  // a member's plans carry no registration fee (they paid it when they registered)
+  const activateKobo = Math.max(0, regKobo + Number(e.monthly_amount_kobo) - Number(e.credit_kobo));
 
   return (
     <section className="space-y-4">
@@ -80,11 +73,9 @@ export function PlanHero({
             </p>
             <p className="tnum mt-2 text-sm text-ink-300">
               {pending
-                ? feeAlone
-                  ? "Registration fee · add your first month now or later"
-                  : regKobo > 0
-                    ? `${naira(regKobo)} registration + first month`
-                    : "Your first month"
+                ? regKobo > 0
+                  ? `${naira(regKobo)} registration + first month`
+                  : "Your first month"
                 : notStarted
                   ? `Registered · your ${naira(e.total_kobo)} plan starts with your first month`
                   : `of ${naira(e.total_kobo)} goal · ${pct}%`}
@@ -98,7 +89,6 @@ export function PlanHero({
                 monthlyKobo={e.monthly_amount_kobo}
                 remainingMonths={unpaid.length}
                 registrationKobo={regKobo}
-                allowRegistrationOnly={registrationOnly}
                 creditKobo={e.credit_kobo}
                 nextMonths={nextMonths}
                 variant="leaf"
@@ -123,14 +113,6 @@ export function PlanHero({
                   Track package <ArrowDownRight />
                 </a>
               </Button>
-            )}
-            {packageChoices.length > 0 && (
-              <ChangePackageButton
-                enrollmentId={e.id}
-                currentName={e.package_name}
-                currentMonthlyKobo={Number(e.monthly_amount_kobo)}
-                choices={packageChoices}
-              />
             )}
             {!pending && (
               <Button asChild variant="outline-light">

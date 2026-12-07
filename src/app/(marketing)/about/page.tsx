@@ -216,8 +216,8 @@ export default async function AboutPage() {
             )}
             <div className="mt-9">
               <Button asChild variant="light" size="lg" className="h-[3.25rem] rounded-xl px-6 text-ink-950">
-                <Link href="/#packages">
-                  Choose a package <ArrowRight />
+                <Link href="/join">
+                  Join us <ArrowRight />
                 </Link>
               </Button>
             </div>

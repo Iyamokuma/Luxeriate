@@ -5,10 +5,11 @@ import { Suspense } from "react";
 import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getCatalog, getCollectionPoints, getPackageBySlug } from "@/lib/data/catalog";
+import { getCatalog, getCollectionPoints, getPackageBySlug, getPublicSettings } from "@/lib/data/catalog";
 import { getSession, isStaff } from "@/lib/auth";
-import { registrationOnlyReady } from "@/lib/db-features";
+import { membershipReady } from "@/lib/db-features";
 import { lagosToday } from "@/lib/format";
+import { accountFromSession } from "../account";
 import { JoinWizard } from "./wizard";
 
 export const metadata: Metadata = { title: "Join a package", robots: { index: false } };
@@ -28,11 +29,12 @@ export default function JoinPage({ params }: PageProps<"/join/[slug]">) {
 
 async function JoinContent({ params }: { params: PageProps<"/join/[slug]">["params"] }) {
   const { slug } = await params;
-  const [pkg, points, session, regOnlyReady] = await Promise.all([
+  const [pkg, points, session, ready, settings] = await Promise.all([
     getPackageBySlug(slug),
     getCollectionPoints(),
     getSession("customer"),
-    registrationOnlyReady(),
+    membershipReady(),
+    getPublicSettings(),
   ]);
   if (!pkg) notFound();
 
@@ -75,29 +77,19 @@ async function JoinContent({ params }: { params: PageProps<"/join/[slug]">["para
   // months whose due month has already arrived (0 before the cycle starts)
   const dueNow = Math.max(0, Math.min(pkg.duration_months, monthsElapsed));
 
-  const p = session?.profile;
+  // Registered customers pay no fee; everyone else pays the one in Settings.
+  const registered = ready && Boolean(session?.profile.registration_paid_at);
+  const fee = registered ? 0 : ready ? Number(settings.registration_fee_kobo ?? pkg.registration_fee_kobo) : pkg.registration_fee_kobo;
+
   return (
     <JoinWizard
       pkg={pkg}
       points={points}
       catchUpMonths={catchUp}
       dueNowMonths={dueNow}
-      allowRegistrationOnly={regOnlyReady}
-      account={
-        p
-          ? {
-              full_name: p.full_name,
-              email: session.email,
-              phone: p.phone ?? "",
-              whatsapp: p.whatsapp ?? "",
-              address: p.address ?? "",
-              state: p.state ?? "",
-              lga: p.lga ?? "",
-              emergency_contact_name: p.emergency_contact_name ?? "",
-              emergency_contact_phone: p.emergency_contact_phone ?? "",
-            }
-          : null
-      }
+      registrationFeeKobo={fee}
+      cycleYear={pkg.cycle_year}
+      account={accountFromSession(session)}
     />
   );
 }

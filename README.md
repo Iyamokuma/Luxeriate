@@ -15,8 +15,8 @@ Customers choose a foodstuff package, register, pay monthly contributions throug
 | About page | `/about` |
 | Package page (items, period, total, savings return shown apart) | `/packages/[slug]` |
 | Guided account opening | `/join/[slug]`: five short chapters (you → home and collection point → emergency contact and referral → your plan → password, terms and payment). A savings card fills in beside the form as the customer types, a returning visitor picks up where they left off, email typos and the nearest hub are suggested, and a `?ref=CODE` link pre-fills the referral code. After the first payment the dashboard opens with the card showing their new account number and what happens next |
-| First payment: the registration fee on its own, or with the first month | On the Plan step the customer picks **Registration only** (₦3,000: the account, customer ID and dashboard open straight away and the months are paid later from the dashboard) or **Registration + first month** (plus "catch up" when months are already due). The amount is computed by the database (`prepare_payment`; `months = 0` means registration only), never by the browser |
-| Change package before the first month | A customer who has registered but not paid a month sees **Change package** on their dashboard and can move to any other open package in the same cycle. The registration fee carries over, the customer ID and referral code stay, and the schedule is rebuilt at the new price (`change_enrollment_package`). Once a month is paid the package is locked |
+| Join us: registration is the account | Every **Join us** button opens `/join`, with two ways in. **Registration + package**: pick a package and pay the registration fee with its first month (or the months already due) in one checkout. **Registration only** (`/join/register`): pay the fee on its own to open the account and get a customer ID now, then choose a package from the dashboard later. Either way the fee is paid **once per customer**: members are never charged it again on any package, and their first package keeps the customer ID they got at registration. There is one fee for everyone, set in **Admin → Settings → Registration fee**; package pages follow it. All amounts are worked out by the database (`prepare_registration_payment`, `prepare_payment`, `finalize_payment`) |
+| Dashboard for registered members | A member with no package yet sees their customer ID, their registration receipt and every open package with a **Start** button (first month only). An account that hasn't paid the fee yet can pay it from the dashboard, or join a package with the fee included. Package changes after joining are handled by staff, as the terms require |
 | Customer ID on confirmed payment (`LUX-2027-000001`) | `finalize_payment` in the database |
 | Monthly reminders | `/api/cron/reminders`, run daily |
 | Customer dashboard | `/dashboard`: opens on the plan that needs attention first (late, then due, then a package waiting to be collected). A charcoal-and-gold hero says where the plan stands and what to pay, beside the customer's own 3D package box filled with one item per month paid. Below: savings against the plan, their on-time record, the year month by month, what's in their box, receipts, referral code and activity. Also `/dashboard/payments` (totals across plans, receipts, schedule), `/dashboard/referrals`, `/dashboard/profile` |
@@ -24,7 +24,7 @@ Customers choose a foodstuff package, register, pay monthly contributions throug
 | Completion, fulfilment steps, savings return status | Dashboard tracker and timeline |
 | Executive brief (owner only, the super admin's home page) | `/admin` when the owner is signed in: the cycle's booked value against what's collected, a scorecard against the previous cycle, collection, overdue, completion, renewal and referral rates, 12 months of revenue, where the money stands (received, still to come, promised back, costs), package mix, loyalty and top referrers, customers behind on payments with one-tap call and pre-written WhatsApp messages, stalled registrations, the team and recent sensitive changes |
 | Command centre: money, customers, packages, fulfilment, emails, team, system health and launch readiness on one page, with a live event stream | `/admin` for staff, `/admin/command-centre` for the owner (updates by itself through Supabase Realtime; each staff member sees only what their permissions allow) |
-| Customers (search, profile, history, Excel export) | `/admin/customers`: tabs for every package with live counts (`?package=` shows one package's customers with its price, period and links to its buying list and editor), and a **Registered only** tab for customers who have paid the fee but no month yet |
+| Customers (search, profile, history, Excel export) | `/admin/customers`: tabs for every package with live counts, a **No package yet** tab listing registered customers who haven't joined a package (with a WhatsApp follow-up button and its own Excel export), and `?package=` showing one package's customers with its price, period and links to its buying list and editor),  |
 | Payments (Paid / Unpaid / Late / Completed; registration fees on their own line) | `/admin/payments` |
 | Package management (name, monthly contribution, registration fee, contribution start and end month, due day, food items and quantities, savings return, open/closed, copy a whole year to the next) | `/admin/packages`. Each year keeps its own packages, so a 2027 Student package never touches 2026 records. Price, fee and date changes apply to new sign-ups; existing customers keep what they signed up with. Each package card links to its customers and its buying list |
 | Procurement totals and buying list | `/admin/procurement` (Excel and PDF): every item × customers across all packages, or one package at a time (`?package=`: per customer × customers = total). Count everyone on a plan, only customers who have paid at least one month (leaves out registration only), or completed customers only |
@@ -156,7 +156,7 @@ $$);
 ```bash
 pnpm install
 pnpm dev          # http://localhost:3000
-pnpm test:db      # 29 database tests (in-memory Postgres, no Docker needed)
+pnpm test:db      # 35 database tests (in-memory Postgres, no Docker needed)
 pnpm typecheck
 pnpm lint
 pnpm build
@@ -227,7 +227,7 @@ src/
 
 ## Notes for developers
 
-- **Code can go live before its migration.** Registration only, Change package and the procurement filters need migration `20261206000100`. `src/lib/db-features.ts` checks whether the database has it and hides those options until it does, so pushing code first never breaks checkout. Public pages pick the change up within an hour or on the next deploy.
+- **Code can go live before its migrations.** Registration on its own, the members list, the Settings fee and the procurement filters need migrations `20261206000100` and `20261207000100`. `src/lib/db-features.ts` checks whether the database has them and hides those options until it does, so pushing code first never breaks checkout. Public pages pick the change up within an hour or on the next deploy.
 - **Money is in kobo** (`bigint`) everywhere in the database. `naira()` in `src/lib/format.ts` formats it.
 - **Time zone:** due dates, "today" and reports use `Africa/Lagos`.
 - **Cache Components:** public pages are prerendered and tagged (`packages`, `settings`, `collection-points`); admin edits refresh them with `updateTag`. Private pages read the session inside `<Suspense>` and stream.

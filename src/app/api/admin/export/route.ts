@@ -5,10 +5,10 @@ import { CHANNEL_LABEL, ENROLLMENT_LABEL, INSTALLMENT_LABEL, type Permission } f
 import { formatMonth } from "@/lib/format";
 import { ReportDocument } from "@/lib/pdf/report";
 import { procurementScope } from "@/lib/procurement";
-import { registrationOnlyReady } from "@/lib/db-features";
+import { membershipReady } from "@/lib/db-features";
 import { buildWorkbook, fileResponse } from "@/lib/xlsx";
 import { escapeFilter } from "@/lib/utils";
-import type { EnrollmentOverview, InstallmentOverview, MonthlyCollection, PaymentOverview, ProcurementRow } from "@/types/db";
+import type { EnrollmentOverview, InstallmentOverview, MemberOverview, MonthlyCollection, PaymentOverview, ProcurementRow } from "@/types/db";
 
 const NEED: Record<string, Permission> = {
   customers: "customers.view",
@@ -49,14 +49,41 @@ export async function GET(request: NextRequest) {
   const { data: settings } = await db.from("app_settings").select("business_name").eq("id", 1).single();
   const business = settings?.business_name ?? "Luxuriate Foodstuff";
 
+  if (type === "customers" && sp.get("status") === "nopackage" && (await membershipReady())) {
+    const rows = await fetchAll<MemberOverview>((from, to) => {
+      let qb = db.from("member_overview").select("*").eq("plans", 0);
+      if (q) qb = qb.or(`full_name.ilike.%${q}%,phone.ilike.%${q}%,customer_code.ilike.%${q}%,email.ilike.%${q}%`);
+      if (sp.get("point")) qb = qb.eq("preferred_collection_point_id", sp.get("point")!);
+      return qb.order("registration_paid_at").range(from, to);
+    });
+    const buf = await buildWorkbook("Registered, no package yet", [
+      {
+        name: "No package yet",
+        columns: [
+          { header: "Customer ID", key: "customer_code", width: 18 },
+          { header: "Name", key: "full_name", width: 26 },
+          { header: "Phone", key: "phone", width: 15 },
+          { header: "WhatsApp", key: "whatsapp", width: 15 },
+          { header: "Email", key: "email", width: 28 },
+          { header: "State", key: "state", width: 14 },
+          { header: "LGA", key: "lga", width: 16 },
+          { header: "Address", key: "address", width: 32 },
+          { header: "Preferred collection point", key: "preferred_collection_point_name", width: 22 },
+          { header: "Registered", key: "registration_paid_at", format: "date", width: 13 },
+        ],
+        rows: rows.map((r) => ({ ...r })),
+      },
+    ]);
+    return fileResponse(buf, `registered-no-package-${stamp}.xlsx`, "xlsx");
+  }
+
   if (type === "customers") {
     const status = sp.get("status") ?? "";
     const rows = await fetchAll<EnrollmentOverview>((from, to) => {
       let qb = db.from("enrollment_overview").select("*").eq("cycle_year", year);
       if (q) qb = qb.or(`full_name.ilike.%${q}%,phone.ilike.%${q}%,customer_code.ilike.%${q}%,email.ilike.%${q}%`);
       if (status === "late") qb = qb.eq("status", "active").gt("late_count", 0);
-      else if (status === "registered") qb = qb.eq("status", "active").eq("paid_count", 0);
-      else if (status) qb = qb.eq("status", status);
+      else if (status && status !== "nopackage") qb = qb.eq("status", status);
       else qb = qb.neq("status", "cancelled");
       if (sp.get("package")) qb = qb.eq("package_id", sp.get("package")!);
       if (sp.get("point")) qb = qb.eq("collection_point_id", sp.get("point")!);
@@ -174,7 +201,7 @@ export async function GET(request: NextRequest) {
 
   if (type === "procurement") {
     // the package and "paid" filters need migration 20261206000100
-    const filtersReady = await registrationOnlyReady();
+    const filtersReady = await membershipReady();
     const scope = procurementScope(filtersReady ? sp.get("scope") : sp.get("scope") === "completed" ? "completed" : "all");
     const packageId = filtersReady && /^[0-9a-f-]{36}$/i.test(sp.get("package") ?? "") ? sp.get("package")! : null;
     const [{ data }, { data: pkg }] = await Promise.all([

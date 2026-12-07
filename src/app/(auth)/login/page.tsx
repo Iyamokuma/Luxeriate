@@ -20,8 +20,8 @@ export default function LoginPage() {
       </div>
       <p className="mt-8 text-center text-sm text-ink-500">
         New to Luxuriate?{" "}
-        <Link href="/#packages" className="font-semibold text-forest-700 hover:underline">
-          Choose a package to join
+        <Link href="/join" className="font-semibold text-forest-700 hover:underline">
+          Join us
         </Link>
       </p>
     </>

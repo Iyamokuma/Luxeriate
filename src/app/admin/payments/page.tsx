@@ -242,12 +242,19 @@ async function PaymentsContent({ searchParams }: { searchParams: PageProps<"/adm
                   <TR key={p.id}>
                     <TD className="text-ink-900">{formatDateTime(p.paid_at ?? p.created_at)}</TD>
                     <TD>
-                      <Link href={`/admin/customers/${p.enrollment_id}`} className="font-semibold text-ink-900 hover:underline">
-                        {p.full_name}
-                      </Link>
+                      {p.enrollment_id ? (
+                        <Link href={`/admin/customers/${p.enrollment_id}`} className="font-semibold text-ink-900 hover:underline">
+                          {p.full_name}
+                        </Link>
+                      ) : (
+                        <span className="font-semibold text-ink-900">{p.full_name}</span>
+                      )}
                       <span className="block text-xs text-ink-400">{p.package_name}</span>
                     </TD>
-                    <TD>{p.months_label ?? (p.status === "success" ? "Credit" : `${p.months_requested} mo.`)}</TD>
+                    <TD>
+                      {p.months_label ??
+                        (!p.enrollment_id ? "Registration" : p.status === "success" ? "Credit" : `${p.months_requested} mo.`)}
+                    </TD>
                     <TD className="tnum text-right">{p.registration_kobo ? naira(p.registration_kobo) : "—"}</TD>
                     <TD className="tnum text-right">{p.contribution_kobo ? naira(p.contribution_kobo) : "—"}</TD>
                     <TD className="tnum text-right font-semibold text-ink-900">

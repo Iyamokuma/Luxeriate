@@ -12,7 +12,7 @@ import { ListSkeleton } from "@/components/admin/skeletons";
 import { SegmentFilter, YearSwitcher } from "@/components/admin/url-controls";
 import { can, requireStaff } from "@/lib/auth";
 import { getCycleYears } from "@/lib/data/admin";
-import { registrationOnlyReady } from "@/lib/db-features";
+import { membershipReady } from "@/lib/db-features";
 import { number, quantity } from "@/lib/format";
 import { procurementScope } from "@/lib/procurement";
 import { qtyLabel } from "@/lib/quantity";
@@ -33,7 +33,7 @@ async function ProcurementContent({ searchParams }: { searchParams: PageProps<"/
   const sp = await searchParams;
   const session = await requireStaff("procurement.view");
   const db = session.supabase;
-  const [{ years, year }, filtersReady] = await Promise.all([getCycleYears(session, firstParam(sp.year)), registrationOnlyReady()]);
+  const [{ years, year }, filtersReady] = await Promise.all([getCycleYears(session, firstParam(sp.year)), membershipReady()]);
   // The package and "paid at least one month" filters need migration 20261206000100.
   const scope = procurementScope(filtersReady ? firstParam(sp.scope) : firstParam(sp.scope) === "completed" ? "completed" : "all");
   const { data: pkgData } = await db.from("packages").select("id, name").eq("cycle_year", year).order("sort_order");

@@ -14,6 +14,8 @@ const settingsSchema = z.object({
   reminder_days_before: z.coerce.number().int().min(0).max(14),
   late_grace_days: z.coerce.number().int().min(0).max(60),
   send_overdue_notices: z.boolean(),
+  /** naira; one registration fee for everyone (only once the database has the column) */
+  registration_fee: z.coerce.number().min(100, "The registration fee must be at least ₦100").max(1_000_000).optional(),
 });
 
 export async function saveSettings(input: z.input<typeof settingsSchema>) {
@@ -21,7 +23,7 @@ export async function saveSettings(input: z.input<typeof settingsSchema>) {
   if (!auth.ok) return auth;
   const parsed = settingsSchema.safeParse(input);
   if (!parsed.success) return { ok: false as const, error: parsed.error.issues[0]?.message ?? "Check the form." };
-  const d = parsed.data;
+  const { registration_fee, ...d } = parsed.data;
   const { error } = await auth.session.supabase
     .from("app_settings")
     .update({
@@ -30,11 +32,14 @@ export async function saveSettings(input: z.input<typeof settingsSchema>) {
       support_phone: d.support_phone || null,
       whatsapp_number: d.whatsapp_number || null,
       office_address: d.office_address || null,
+      // package pages follow this fee (a database trigger keeps them in step)
+      ...(registration_fee !== undefined ? { registration_fee_kobo: Math.round(registration_fee * 100) } : {}),
     })
     .eq("id", 1);
   if (error) return { ok: false as const, error: "We couldn't save the settings." };
-  await logActivity(auth.session, "settings.update", "Updated business settings", { type: "settings", id: "1" }, d);
+  await logActivity(auth.session, "settings.update", "Updated business settings", { type: "settings", id: "1" }, parsed.data);
   updateTag("settings");
+  if (registration_fee !== undefined) updateTag("packages");
   return { ok: true as const };
 }
 

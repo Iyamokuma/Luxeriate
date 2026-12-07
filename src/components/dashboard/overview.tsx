@@ -6,7 +6,6 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { ArcsMotif } from "@/components/ui/logo";
 import { ProgressRing } from "@/components/ui/progress";
 import { Basket } from "@/components/dashboard/basket";
-import type { PackageChoice } from "@/components/dashboard/change-package";
 import { JourneyChart } from "@/components/dashboard/journey-chart";
 import { MonthGrid } from "@/components/dashboard/month-grid";
 import { PlanHero } from "@/components/dashboard/plan-hero";
@@ -30,8 +29,6 @@ export function DashboardOverview({
   items,
   profile,
   payParam,
-  packageChoices = [],
-  registrationOnly = false,
 }: {
   name: string;
   enrollments: EnrollmentOverview[];
@@ -42,9 +39,6 @@ export function DashboardOverview({
   items: PackageItem[];
   profile: Pick<Profile, "dva_account_number" | "dva_bank_name" | "dva_account_name">;
   payParam: boolean;
-  packageChoices?: PackageChoice[];
-  /** the database can take the registration fee on its own (see lib/db-features) */
-  registrationOnly?: boolean;
 }) {
   const today = lagosToday();
   const s = standing(e, installments, today);
@@ -126,8 +120,6 @@ export function DashboardOverview({
         standing={s}
         record={record}
         payParam={payParam}
-        packageChoices={packageChoices}
-        registrationOnly={registrationOnly}
       />
 
       {done && <Basket e={e} items={items} lastMonth={lastMonth} />}

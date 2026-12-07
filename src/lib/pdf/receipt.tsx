@@ -20,6 +20,8 @@ export type ReceiptData = {
   totalDueKobo: number;
   paidCount: number;
   duration: number;
+  /** the registration fee on its own: no package or progress to show */
+  registrationOnly?: boolean;
 };
 
 export function ReceiptDocument(d: ReceiptData) {
@@ -74,8 +76,10 @@ export function ReceiptDocument(d: ReceiptData) {
                 {d.customer.phone ? <Text style={{ marginTop: 2 }}>{d.customer.phone}</Text> : null}
               </View>
               <View style={{ flex: 1, paddingRight: 16 }}>
-                <Eyebrow>Package</Eyebrow>
-                <Text style={{ fontFamily: display(), fontWeight: 600, fontSize: 12, color: C.ink, marginTop: 6 }}>{d.packageName}</Text>
+                <Eyebrow>{d.registrationOnly ? "For" : "Package"}</Eyebrow>
+                <Text style={{ fontFamily: display(), fontWeight: 600, fontSize: 12, color: C.ink, marginTop: 6 }}>
+                  {d.registrationOnly ? "Account registration" : d.packageName}
+                </Text>
                 <Text style={{ marginTop: 3 }}>{d.cycleYear} cycle</Text>
               </View>
               <View style={{ flex: 1 }}>
@@ -102,7 +106,15 @@ export function ReceiptDocument(d: ReceiptData) {
               </View>
             </View>
 
-            {/* progress */}
+            {/* progress (a registration on its own has none: say what comes next) */}
+            {d.registrationOnly ? (
+              <View style={{ marginTop: 14, padding: 18, borderRadius: 12, backgroundColor: C.sand }}>
+                <Text style={{ color: C.ink, fontWeight: 600 }}>Your account is open.</Text>
+                <Text style={{ color: C.ink500, marginTop: 4 }}>
+                  Choose your package from your dashboard whenever you are ready. You will not pay the registration fee again.
+                </Text>
+              </View>
+            ) : (
             <View style={{ marginTop: 14, padding: 18, borderRadius: 12, backgroundColor: C.sand }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
                 <Text style={{ color: C.ink500 }}>
@@ -120,6 +132,7 @@ export function ReceiptDocument(d: ReceiptData) {
                 <Money kobo={balance} style={{ color: C.ink, fontWeight: 600 }} />
               </View>
             </View>
+            )}
 
             <View style={{ marginTop: 22, flexDirection: "row", justifyContent: "space-between" }}>
               <View>

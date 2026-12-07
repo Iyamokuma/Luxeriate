@@ -52,7 +52,18 @@ function dueDate(ym: string, day: number) {
   return formatDate(`${ym}-${String(Math.min(Math.max(1, day || 28), last)).padStart(2, "0")}`);
 }
 
-export function PackageEditor({ pkg, year, customers }: { pkg?: PackageWithItems; year: number; customers: number }) {
+export function PackageEditor({
+  pkg,
+  year,
+  customers,
+  settingsFeeKobo,
+}: {
+  pkg?: PackageWithItems;
+  year: number;
+  customers: number;
+  /** one registration fee for everyone, from Settings (undefined before migration 20261207000100) */
+  settingsFeeKobo?: number;
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -70,7 +81,8 @@ export function PackageEditor({ pkg, year, customers }: { pkg?: PackageWithItems
     badge: pkg?.badge ?? "",
     theme: (pkg?.theme ?? "oat") as PackageTheme,
     monthly_amount: pkg ? String(pkg.monthly_amount_kobo / 100) : "",
-    registration_fee: pkg ? String(pkg.registration_fee_kobo / 100) : "3000",
+    registration_fee:
+      settingsFeeKobo !== undefined ? String(settingsFeeKobo / 100) : pkg ? String(pkg.registration_fee_kobo / 100) : "3000",
     savings_return: pkg ? String(pkg.savings_return_kobo / 100) : "0",
     start_month: pkg?.start_month.slice(0, 7) ?? `${year}-01`,
     end_month: pkg ? addMonths(pkg.start_month.slice(0, 7), pkg.duration_months - 1) : `${year}-12`,
@@ -238,9 +250,21 @@ export function PackageEditor({ pkg, year, customers }: { pkg?: PackageWithItems
               <Field label="Monthly amount" htmlFor="monthly_amount" error={errors.monthly_amount}>
                 <Input id="monthly_amount" inputMode="numeric" prefix="₦" value={f.monthly_amount} onChange={(e) => set("monthly_amount", e.target.value.replace(/[^\d.]/g, ""))} />
               </Field>
-              <Field label="Registration fee" htmlFor="registration_fee" error={errors.registration_fee}>
-                <Input id="registration_fee" inputMode="numeric" prefix="₦" value={f.registration_fee} onChange={(e) => set("registration_fee", e.target.value.replace(/[^\d.]/g, ""))} />
-              </Field>
+              {settingsFeeKobo !== undefined ? (
+                <Field label="Registration fee" hint="The same for every package">
+                  <Link
+                    href="/admin/settings"
+                    className="flex h-11 items-center justify-between rounded-xl border border-line bg-sand/50 px-3.5 text-sm text-ink-700 hover:border-ink-300"
+                  >
+                    <span className="tnum font-semibold text-ink-900">{naira(settingsFeeKobo)}</span>
+                    <span className="text-xs font-semibold text-forest-700">Change in Settings</span>
+                  </Link>
+                </Field>
+              ) : (
+                <Field label="Registration fee" htmlFor="registration_fee" error={errors.registration_fee}>
+                  <Input id="registration_fee" inputMode="numeric" prefix="₦" value={f.registration_fee} onChange={(e) => set("registration_fee", e.target.value.replace(/[^\d.]/g, ""))} />
+                </Field>
+              )}
               <Field label="Savings return" htmlFor="savings_return" error={errors.savings_return} hint="0 if none">
                 <Input id="savings_return" inputMode="numeric" prefix="₦" value={f.savings_return} onChange={(e) => set("savings_return", e.target.value.replace(/[^\d.]/g, ""))} />
               </Field>

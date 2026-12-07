@@ -64,6 +64,8 @@ export async function savePackage(input: PackageInput): Promise<SaveResult> {
   }
   const d = parsed.data;
   const db = auth.session.supabase;
+  // Once there's one registration fee for everyone (Settings), packages follow it.
+  const { data: settings } = await db.from("app_settings").select("*").eq("id", 1).maybeSingle<{ registration_fee_kobo?: number }>();
   const row = {
     name: d.name,
     slug: d.slug,
@@ -73,7 +75,7 @@ export async function savePackage(input: PackageInput): Promise<SaveResult> {
     badge: d.badge || null,
     theme: d.theme,
     monthly_amount_kobo: Math.round(d.monthly_amount * 100),
-    registration_fee_kobo: Math.round(d.registration_fee * 100),
+    registration_fee_kobo: settings?.registration_fee_kobo ?? Math.round(d.registration_fee * 100),
     savings_return_kobo: Math.round(d.savings_return * 100),
     duration_months: monthsInclusive(d.start_month, d.end_month),
     start_month: `${d.start_month}-01`,

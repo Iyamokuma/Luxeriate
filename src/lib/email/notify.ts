@@ -94,6 +94,28 @@ export async function deliver({ key, to, vars, userId, enrollmentId, dedupeKey }
 /** Welcome, receipt and completion emails after a confirmed payment. */
 export async function notifyPaymentResult(r: FinalizeResult) {
   if (!r.processed) return;
+
+  // The registration fee on its own: one welcome email, which is also the receipt.
+  if (r.kind === "registration" || !r.enrollment_id) {
+    if (!r.registration_paid) return; // a duplicate or short payment, flagged for staff instead
+    await deliver({
+      key: "member_welcome",
+      to: r.email,
+      userId: r.user_id,
+      dedupeKey: `member_welcome:${r.user_id}`,
+      vars: {
+        first_name: firstName(r.full_name),
+        full_name: r.full_name,
+        customer_id: r.customer_code ?? "",
+        amount: naira(r.amount_kobo),
+        receipt_number: r.receipt_number,
+        receipt_url: `${env.siteUrl}/api/receipts/${r.payment_id}`,
+        login_email: r.email,
+      },
+    });
+    return;
+  }
+
   const admin = createAdminClient();
   const { data: e } = await admin
     .from("enrollment_overview")

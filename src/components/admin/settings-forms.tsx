@@ -61,6 +61,8 @@ function BusinessForm({ settings }: { settings: AppSettings }) {
     reminder_days_before: String(settings.reminder_days_before),
     late_grace_days: String(settings.late_grace_days),
     send_overdue_notices: settings.send_overdue_notices,
+    // present once the database has one registration fee for everyone
+    registration_fee: settings.registration_fee_kobo === undefined ? undefined : String(settings.registration_fee_kobo / 100),
   });
   const [pending, start] = useTransition();
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => setV((p) => ({ ...p, [k]: e.target.value }));
@@ -87,6 +89,20 @@ function BusinessForm({ settings }: { settings: AppSettings }) {
           <Field label="Office address">
             <Input value={v.office_address} onChange={set("office_address")} />
           </Field>
+          {v.registration_fee !== undefined && (
+            <Field
+              label="Registration fee"
+              className="sm:col-span-2"
+              hint="Paid once by every new customer, on its own or with their first month. Package pages update to match; customers already registered never pay it again."
+            >
+              <Input
+                inputMode="numeric"
+                prefix="₦"
+                value={v.registration_fee}
+                onChange={(e) => setV((p) => ({ ...p, registration_fee: e.target.value.replace(/[^\d.]/g, "") }))}
+              />
+            </Field>
+          )}
         </CardContent>
       </Card>
       <Card className="flex flex-col">

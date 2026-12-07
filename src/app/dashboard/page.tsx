@@ -8,13 +8,13 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardOverview, Greeting } from "@/components/dashboard/overview";
-import type { PackageChoice } from "@/components/dashboard/change-package";
+import { MemberHome } from "@/components/dashboard/member-home";
 import { getSession, isStaff, type Session } from "@/lib/auth";
-import { registrationOnlyReady } from "@/lib/db-features";
+import { membershipReady } from "@/lib/db-features";
+import { getCatalog, getPublicSettings } from "@/lib/data/catalog";
 import { getEnrollmentDetail, getMyEnrollments, pickEnrollment } from "@/lib/data/customer";
 import { firstName } from "@/lib/format";
 import { firstParam } from "@/lib/utils";
-import type { EnrollmentOverview } from "@/types/db";
 
 export const metadata: Metadata = { title: "My dashboard" };
 
@@ -36,37 +36,9 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/dashboard"
   const e = pickEnrollment(enrollments, firstParam(sp.e));
   const name = firstName(session.profile.full_name);
 
-  if (!e) {
-    return (
-      <div className="space-y-8">
-        <Greeting name={name} />
-        <Card>
-          <EmptyState
-            icon={<ShoppingBasket />}
-            title="You haven't joined a package yet"
-            description="Choose a foodstuff package to start your monthly contributions."
-            action={
-              <Button asChild pill>
-                <Link href="/#packages">
-                  Browse packages <ArrowRight />
-                </Link>
-              </Button>
-            }
-          />
-        </Card>
-      </div>
-    );
-  }
+  if (!e) return <NoPackageYet session={session} name={name} />;
 
-  // A plan with no months paid can still move to another package in its cycle
-  // (once the database supports it: see lib/db-features).
-  const regOnlyReady = await registrationOnlyReady();
-  const canChange =
-    regOnlyReady && (e.status === "pending_payment" || e.status === "active") && e.paid_count === 0 && Number(e.credit_kobo) === 0;
-  const [{ installments, events, payments, items }, packageChoices] = await Promise.all([
-    getEnrollmentDetail(session, e.id, e.package_id),
-    canChange ? getPackageChoices(session, e, enrollments) : Promise.resolve([] as PackageChoice[]),
-  ]);
+  const { installments, events, payments, items } = await getEnrollmentDetail(session, e.id, e.package_id);
 
   return (
     <DashboardOverview
@@ -79,29 +51,63 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/dashboard"
       items={items}
       profile={session.profile}
       payParam={firstParam(sp.pay) === "1"}
-      packageChoices={packageChoices}
-      registrationOnly={regOnlyReady}
     />
   );
 }
 
-async function getPackageChoices(session: Session, e: EnrollmentOverview, enrollments: EnrollmentOverview[]): Promise<PackageChoice[]> {
-  const taken = new Set(enrollments.map((x) => x.package_id));
-  const { data } = await session.supabase
-    .from("packages")
-    .select("id, name, tagline, monthly_amount_kobo, duration_months, savings_return_kobo, package_items(count)")
-    .eq("cycle_year", e.cycle_year)
-    .eq("is_open", true)
-    .order("sort_order");
-  type Row = Omit<PackageChoice, "items"> & { package_items: { count: number }[] | null };
-  return ((data ?? []) as Row[])
-    .filter((p) => !taken.has(p.id))
-    .map(({ package_items, ...p }) => ({
-      ...p,
-      monthly_amount_kobo: Number(p.monthly_amount_kobo),
-      savings_return_kobo: Number(p.savings_return_kobo),
-      items: package_items?.[0]?.count ?? 0,
-    }));
+/** Registered with no package yet, or an account that hasn't paid the registration fee. */
+async function NoPackageYet({ session, name }: { session: Session; name: string }) {
+  const [ready, { year, packages }, settings] = await Promise.all([membershipReady(), getCatalog(), getPublicSettings()]);
+
+  if (!ready) {
+    return (
+      <div className="space-y-8">
+        <Greeting name={name} />
+        <Card>
+          <EmptyState
+            icon={<ShoppingBasket />}
+            title="You haven't joined a package yet"
+            description="Choose a foodstuff package to start your monthly contributions."
+            action={
+              <Button asChild pill>
+                <Link href="/join">
+                  Join us <ArrowRight />
+                </Link>
+              </Button>
+            }
+          />
+        </Card>
+      </div>
+    );
+  }
+
+  const p = session.profile;
+  const registered = Boolean(p.registration_paid_at);
+  const { data: receipt } = registered
+    ? await session.supabase
+        .from("payment_overview")
+        .select("id, receipt_number, amount_kobo")
+        .eq("user_id", session.userId)
+        .is("enrollment_id", null)
+        .eq("status", "success")
+        .order("paid_at", { ascending: false })
+        .limit(1)
+        .maybeSingle<{ id: string; receipt_number: string | null; amount_kobo: number }>()
+    : { data: null };
+
+  return (
+    <MemberHome
+      name={name}
+      fullName={p.full_name}
+      registered={registered}
+      customerCode={p.customer_code ?? null}
+      registeredAt={p.registration_paid_at ?? null}
+      feeKobo={Number(settings.registration_fee_kobo ?? packages[0]?.registration_fee_kobo ?? 300_000)}
+      year={year ?? new Date().getFullYear() + 1}
+      packages={packages.filter((x) => x.is_open)}
+      receipt={receipt}
+    />
+  );
 }
 
 function DashboardSkeleton() {

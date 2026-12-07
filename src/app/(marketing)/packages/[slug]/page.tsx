@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PackageDetail } from "@/components/marketing/package-detail";
 import { getCatalog, getCollectionPoints, getPackageBySlug } from "@/lib/data/catalog";
-import { registrationOnlyReadyForSite } from "@/lib/db-features";
+import { membershipReadyForSite } from "@/lib/db-features";
 import { naira } from "@/lib/format";
 
 export async function generateStaticParams() {
@@ -36,7 +36,7 @@ async function PackageContent({ params }: { params: PageProps<"/packages/[slug]"
     getPackageBySlug(slug),
     getCatalog(),
     getCollectionPoints(),
-    registrationOnlyReadyForSite(),
+    membershipReadyForSite(),
   ]);
   if (!pkg) notFound();
 

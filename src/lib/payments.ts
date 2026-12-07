@@ -24,7 +24,59 @@ const FRIENDLY: Record<string, string> = {
   ENROLLMENT_CLOSED: "This package is already fully paid or no longer active.",
   NOTHING_DUE: "There's nothing left to pay on this package.",
   INVALID_MONTHS: "Please choose at least one month. Your registration fee is already paid.",
+  ALREADY_REGISTERED: "You're already registered. Choose your package from your dashboard.",
+  ACCOUNT_NOT_FOUND: "We couldn't find your account. Please sign in again.",
+  NOT_A_CUSTOMER: "Staff accounts can't register as customers. Please use a separate customer account.",
 };
+
+type Prepared = { payment_id: string; reference: string; amount_kobo: number; email: string; includes_registration: boolean; months: number };
+
+const testModeOn = () => env.paystackTestMode && !env.paystackSecretKey;
+
+/** Open a Paystack transaction (or the simulated one in local test mode) for a prepared payment. */
+async function openCheckout(data: Prepared, metadata: Record<string, unknown>, fields: { display_name: string; variable_name: string; value: string }[]): Promise<StartPaymentResult> {
+  const amountKobo = Number(data.amount_kobo);
+  if (testModeOn()) return { ok: true, mode: "test", reference: data.reference, amountKobo, email: data.email };
+  try {
+    const init = await initializeTransaction({
+      email: data.email,
+      amountKobo,
+      reference: data.reference,
+      callbackUrl: `${env.siteUrl}/payment/callback`,
+      metadata: { ...metadata, cancel_action: `${env.siteUrl}/dashboard`, custom_fields: fields },
+    });
+    return {
+      ok: true,
+      mode: "paystack",
+      reference: data.reference,
+      amountKobo,
+      accessCode: init.access_code,
+      authorizationUrl: init.authorization_url,
+      email: data.email,
+    };
+  } catch (err) {
+    console.error("[paystack] initialize failed", err);
+    await createAdminClient().rpc("mark_payment_unsuccessful", { p_reference: data.reference, p_status: "failed", p_gateway_response: "Initialization failed" });
+    return { ok: false, error: "We couldn't reach Paystack just now. Please try again in a moment." };
+  }
+}
+
+/**
+ * The registration fee on its own: opens the account and issues the customer
+ * ID. The amount comes from Settings, worked out by the database.
+ */
+export async function startRegistrationPayment(input: { userId: string }): Promise<StartPaymentResult> {
+  if (!testModeOn() && !env.paystackSecretKey) {
+    return { ok: false, error: "Online payments are not set up yet. Please contact us." };
+  }
+  const { data, error } = await createAdminClient()
+    .rpc("prepare_registration_payment", { p_user_id: input.userId, p_provider: testModeOn() ? "test" : "paystack" })
+    .single<Prepared>();
+  if (error || !data) return { ok: false, error: friendlyDbError(error?.message) };
+  return openCheckout(data, { user_id: input.userId, kind: "registration", includes_registration: true }, [
+    { display_name: "Payment", variable_name: "payment", value: "Registration fee" },
+  ]);
+}
 
 export function friendlyDbError(message: string | undefined, fallback = "Something went wrong. Please try again.") {
   if (!message) return fallback;
@@ -39,59 +91,30 @@ export function friendlyDbError(message: string | undefined, fallback = "Somethi
  * The amount is computed by the database, never by the browser.
  */
 export async function startPayment(input: { enrollmentId: string; userId: string; months: number }): Promise<StartPaymentResult> {
-  const testMode = env.paystackTestMode && !env.paystackSecretKey;
-  if (!testMode && !env.paystackSecretKey) {
+  if (!testModeOn() && !env.paystackSecretKey) {
     return { ok: false, error: "Online payments are not set up yet. Please contact us." };
   }
 
   const months = Number.isFinite(input.months) ? Math.max(0, Math.min(24, Math.floor(input.months))) : 1;
-  const admin = createAdminClient();
-  const { data, error } = await admin
+  const { data, error } = await createAdminClient()
     .rpc("prepare_payment", {
       p_enrollment_id: input.enrollmentId,
       p_user_id: input.userId,
       p_months: months,
-      p_provider: testMode ? "test" : "paystack",
+      p_provider: testModeOn() ? "test" : "paystack",
     })
-    .single<{ payment_id: string; reference: string; amount_kobo: number; email: string; includes_registration: boolean; months: number }>();
+    .single<Prepared>();
 
   if (error || !data) return { ok: false, error: friendlyDbError(error?.message) };
 
-  const amountKobo = Number(data.amount_kobo);
-  if (testMode) return { ok: true, mode: "test", reference: data.reference, amountKobo, email: data.email };
-
-  try {
-    const init = await initializeTransaction({
-      email: data.email,
-      amountKobo,
-      reference: data.reference,
-      callbackUrl: `${env.siteUrl}/payment/callback`,
-      metadata: {
-        enrollment_id: input.enrollmentId,
-        user_id: input.userId,
-        months: data.months,
-        includes_registration: data.includes_registration,
-        cancel_action: `${env.siteUrl}/dashboard`,
-        custom_fields: [
-          { display_name: "Months", variable_name: "months", value: data.months ? String(data.months) : "Registration only" },
-          { display_name: "Includes registration", variable_name: "registration", value: data.includes_registration ? "Yes" : "No" },
-        ],
-      },
-    });
-    return {
-      ok: true,
-      mode: "paystack",
-      reference: data.reference,
-      amountKobo,
-      accessCode: init.access_code,
-      authorizationUrl: init.authorization_url,
-      email: data.email,
-    };
-  } catch (err) {
-    console.error("[paystack] initialize failed", err);
-    await admin.rpc("mark_payment_unsuccessful", { p_reference: data.reference, p_status: "failed", p_gateway_response: "Initialization failed" });
-    return { ok: false, error: "We couldn't reach Paystack just now. Please try again in a moment." };
-  }
+  return openCheckout(
+    data,
+    { enrollment_id: input.enrollmentId, user_id: input.userId, months: data.months, includes_registration: data.includes_registration },
+    [
+      { display_name: "Months", variable_name: "months", value: data.months ? String(data.months) : "Registration only" },
+      { display_name: "Includes registration", variable_name: "registration", value: data.includes_registration ? "Yes" : "No" },
+    ],
+  );
 }
 
 export type ConfirmResult =

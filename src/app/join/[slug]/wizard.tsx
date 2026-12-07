@@ -31,7 +31,7 @@ import { qtyLabel } from "@/lib/quantity";
 import { accountSchema, detailsSchema, fieldErrors } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import type { CollectionPoint, PackageWithItems } from "@/types/db";
-import { checkReferral, registerAndPay } from "../actions";
+import { checkReferral, registerAndPay, registerMember } from "../actions";
 
 type Values = {
   full_name: string;
@@ -47,7 +47,10 @@ type Values = {
   referral_code: string;
 };
 
-type Account = Omit<Values, "collection_point_id" | "referral_code"> | null;
+type Account = (Omit<Values, "collection_point_id" | "referral_code"> & { preferred_collection_point_id?: string | null }) | null;
+
+/** A package shown on the "Registration only" plan step, to choose from later. */
+type PackagePreview = { id: string; name: string; monthly_amount_kobo: number; savings_return_kobo: number };
 
 const CHAPTERS = [
   { label: "You", fields: ["full_name", "email", "phone", "whatsapp"], minutes: 1 },
@@ -62,24 +65,37 @@ const chapterOf = (field: string) => {
   return i === -1 ? null : i;
 };
 
+/**
+ * Opening an account. With a package: registration (unless already paid) plus
+ * the first month(s), in one payment. Without one (`pkg` null, "Join us →
+ * Registration only"): the registration fee on its own; the package is chosen
+ * later from the dashboard.
+ */
 export function JoinWizard({
   pkg,
   points,
   account,
-  catchUpMonths,
+  registrationFeeKobo,
+  cycleYear,
+  packages = [],
+  catchUpMonths = 1,
   dueNowMonths = catchUpMonths,
-  allowRegistrationOnly = false,
 }: {
-  pkg: PackageWithItems;
+  pkg: PackageWithItems | null;
   points: CollectionPoint[];
   account: Account;
-  catchUpMonths: number;
+  /** what registration costs this customer today: 0 once they've registered */
+  registrationFeeKobo: number;
+  cycleYear: number;
+  /** registration only: the packages they'll be able to choose from */
+  packages?: PackagePreview[];
+  catchUpMonths?: number;
   /** months already due today (0 before the cycle starts) */
   dueNowMonths?: number;
-  /** the database can take the registration fee on its own (see lib/db-features) */
-  allowRegistrationOnly?: boolean;
 }) {
-  const draftKey = `lux:join:${pkg.slug}`;
+  const draftKey = `lux:join:${pkg?.slug ?? "register"}`;
+  const fee = registrationFeeKobo;
+  const chapterLabels = CHAPTERS.map((c, i) => (i === 3 && !pkg ? "Membership" : c.label));
   const [values, setValues] = useState<Values>(() => ({
     full_name: account?.full_name ?? "",
     email: account?.email ?? "",
@@ -88,7 +104,12 @@ export function JoinWizard({
     address: account?.address ?? "",
     state: account?.state ?? "",
     lga: account?.lga ?? "",
-    collection_point_id: points.length === 1 ? points[0].id : "",
+    collection_point_id:
+      points.length === 1
+        ? points[0].id
+        : points.some((p) => p.id === account?.preferred_collection_point_id)
+          ? account!.preferred_collection_point_id!
+          : "",
     emergency_contact_name: account?.emergency_contact_name ?? "",
     emergency_contact_phone: prettyPhone(account?.emergency_contact_phone ?? ""),
     referral_code: "",
@@ -125,15 +146,15 @@ export function JoinWizard({
     [points, nearness],
   );
   const point = points.find((p) => p.id === values.collection_point_id);
-  // 0 = the registration fee on its own (the months are paid later from the dashboard)
-  const payOptions = [...(allowRegistrationOnly && pkg.registration_fee_kobo > 0 ? [0] : []), 1, ...(catchUpMonths > 1 ? [catchUpMonths] : [])];
-  const todayKobo = pkg.registration_fee_kobo + pkg.monthly_amount_kobo * months;
-  const remaining = pkg.duration_months - months;
+  const payOptions = pkg ? [1, ...(catchUpMonths > 1 ? [catchUpMonths] : [])] : [];
+  const todayKobo = fee + (pkg ? pkg.monthly_amount_kobo * months : 0);
+  const remaining = pkg ? pkg.duration_months - months : 0;
   const schedule = useMemo(
-    () => buildSchedule(pkg.start_month, pkg.duration_months, pkg.due_day, months, dueNowMonths),
-    [pkg.start_month, pkg.duration_months, pkg.due_day, months, dueNowMonths],
+    () => (pkg ? buildSchedule(pkg.start_month, pkg.duration_months, pkg.due_day, months, dueNowMonths) : []),
+    [pkg, months, dueNowMonths],
   );
-  const lastMonth = schedule[schedule.length - 1]?.month ?? pkg.start_month;
+  const lastMonth = schedule[schedule.length - 1]?.month ?? pkg?.start_month;
+  const cardName = pkg?.name ?? "Membership";
   const whatsappValue = sameWhatsapp ? values.phone : values.whatsapp;
 
   // Bring back an unfinished sign-up (details only; never passwords).
@@ -277,13 +298,11 @@ export function JoinWizard({
     }
     setSubmitting(true);
     try {
-      const res = await registerAndPay({
-        packageId: pkg.id,
-        details: { ...values, whatsapp: whatsappValue },
-        account: account ? undefined : { password, confirm_password: confirm },
-        acceptTerms,
-        months,
-      });
+      const details = { ...values, whatsapp: whatsappValue };
+      const newAccount = account ? undefined : { password, confirm_password: confirm };
+      const res = pkg
+        ? await registerAndPay({ packageId: pkg.id, details, account: newAccount, acceptTerms, months })
+        : await registerMember({ details, account: newAccount, acceptTerms });
       if (!res.ok) {
         setExists(Boolean(res.exists));
         const fieldsWithErrors = Object.keys(res.fieldErrors ?? {});
@@ -320,10 +339,15 @@ export function JoinWizard({
       title: "Who's in your corner?",
       sub: "Someone we can call if we can't reach you, and the friend who sent you here, if anyone did.",
     },
-    {
-      title: "Here's your plan.",
-      sub: `${plural(pkg.duration_months, "month")} of ${naira(pkg.monthly_amount_kobo)}, then a full box of foodstuff with your name on it.`,
-    },
+    pkg
+      ? {
+          title: "Here's your plan.",
+          sub: `${plural(pkg.duration_months, "month")} of ${naira(pkg.monthly_amount_kobo)}, then a full box of foodstuff with your name on it.`,
+        }
+      : {
+          title: "Here's your membership.",
+          sub: `One ${naira(fee)} registration fee opens your account and issues your customer ID. Choose your package whenever you're ready.`,
+        },
     {
       title: account ? "Last step: confirm and pay." : "Last step: lock it in.",
       sub: account
@@ -337,8 +361,14 @@ export function JoinWizard({
   const receipt = (
     <div className="rounded-2xl border border-line bg-cream">
       <div className="space-y-2.5 p-5 text-sm">
-        <Line label="Registration (one-time)" value={naira(pkg.registration_fee_kobo)} />
-        {months > 0 && (
+        {fee > 0 ? (
+          <Line label="Registration (one-time)" value={naira(fee)} />
+        ) : (
+          <p className="flex items-center gap-1.5 text-[0.8125rem] text-forest-700">
+            <Check className="size-3.5" strokeWidth={3} /> You&apos;re registered: no registration fee
+          </p>
+        )}
+        {pkg && (
           <Line
             label={months === 1 ? `${formatMonth(pkg.start_month)} savings` : `${months} months' savings`}
             value={naira(pkg.monthly_amount_kobo * months)}
@@ -349,14 +379,19 @@ export function JoinWizard({
           <span className="font-semibold text-ink-900">Pay today</span>
           <span className="tnum text-2xl font-semibold tracking-[-0.03em] text-ink-900">{naira(todayKobo)}</span>
         </div>
-        {remaining > 0 && (
-          <p className="tnum text-[0.8125rem] text-ink-500">
-            {months === 0
-              ? `Then ${naira(pkg.monthly_amount_kobo)} on the ${ordinal(pkg.due_day)} of each month from ${formatMonth(pkg.start_month)} to ${formatMonth(lastMonth)}, paid from your dashboard.`
-              : `Then ${naira(pkg.monthly_amount_kobo)} on the ${ordinal(pkg.due_day)} of each month until ${formatMonth(lastMonth)}.`}
+        {pkg ? (
+          remaining > 0 &&
+          lastMonth && (
+            <p className="tnum text-[0.8125rem] text-ink-500">
+              Then {naira(pkg.monthly_amount_kobo)} on the {ordinal(pkg.due_day)} of each month until {formatMonth(lastMonth)}.
+            </p>
+          )
+        ) : (
+          <p className="text-[0.8125rem] text-ink-500">
+            Then choose your package from your dashboard and start with its first month. No second registration fee.
           </p>
         )}
-        {pkg.savings_return_kobo > 0 && (
+        {pkg && pkg.savings_return_kobo > 0 && (
           <p className="flex items-center gap-2 rounded-xl bg-accent-50 px-3 py-2 text-[0.8125rem] font-medium text-accent-700">
             <Gift className="size-4 shrink-0" /> Plus {naira(pkg.savings_return_kobo)} back after your final month
           </p>
@@ -375,8 +410,11 @@ export function JoinWizard({
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-14">
         <div className="min-w-0">
           <div className="flex items-center justify-between gap-3">
-            <Link href={`/packages/${pkg.slug}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-500 hover:text-ink-900">
-              <ArrowLeft className="size-4" /> {pkg.name}
+            <Link
+              href={pkg ? `/packages/${pkg.slug}` : "/join"}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-500 hover:text-ink-900"
+            >
+              <ArrowLeft className="size-4" /> {pkg ? pkg.name : "Join us"}
             </Link>
             <p className="text-xs font-medium text-ink-400">
               {step < 4 ? `About ${plural(Math.max(1, Math.round(minutesLeft)), "minute")} left` : "Almost there"}
@@ -413,7 +451,7 @@ export function JoinWizard({
                         )}
                       >
                         {done && <Check className="size-3" strokeWidth={3} />}
-                        {c.label}
+                        {chapterLabels[i]}
                       </span>
                     </button>
                   </li>
@@ -421,7 +459,7 @@ export function JoinWizard({
               })}
             </ol>
             <p className="mt-2 text-xs font-semibold text-ink-500 sm:hidden">
-              Step {step + 1} of {CHAPTERS.length} · {CHAPTERS[step].label}
+              Step {step + 1} of {CHAPTERS.length} · {chapterLabels[step]}
             </p>
           </nav>
 
@@ -437,7 +475,7 @@ export function JoinWizard({
                 <Sparkles className="size-4" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold">{values.full_name || `${pkg.name} savings account`}</span>
+                <span className="block truncate text-sm font-semibold">{values.full_name || (pkg ? `${pkg.name} savings account` : "Your Luxuriate account")}</span>
                 <span className="tnum block text-xs text-ink-300">Pay today {naira(todayKobo)}</span>
               </span>
               <ChevronDown className={cn("size-4 text-ink-300 transition-transform", summaryOpen && "rotate-180")} />
@@ -445,8 +483,8 @@ export function JoinWizard({
             {summaryOpen && (
               <div className="mt-3 animate-scale-in space-y-3">
                 <AccountCard
-                  packageName={pkg.name}
-                  year={pkg.cycle_year}
+                  packageName={cardName}
+                  year={pkg?.cycle_year ?? cycleYear}
                   holder={values.full_name}
                   readyMonth={lastMonth}
                   collectAt={point?.name}
@@ -528,8 +566,8 @@ export function JoinWizard({
                     {exists && (
                       <p className="-mt-1 rounded-xl bg-tide-50 px-4 py-3 text-sm text-tide-700 sm:col-span-2">
                         You already have an account with us.{" "}
-                        <Link className="font-semibold underline" href={`/login?next=/join/${pkg.slug}`}>
-                          Log in to join {pkg.name}
+                        <Link className="font-semibold underline" href={`/login?next=/join/${pkg?.slug ?? "register"}`}>
+                          {pkg ? `Log in to join ${pkg.name}` : "Log in to finish registering"}
                         </Link>
                       </p>
                     )}
@@ -738,7 +776,8 @@ export function JoinWizard({
                   </>
                 )}
 
-                {step === 3 && (
+                {step === 3 && !pkg && <MembershipStep feeKobo={fee} packages={packages} />}
+                {step === 3 && pkg && (
                   <>
                     <div>
                       <div className="flex items-baseline justify-between gap-3">
@@ -772,17 +811,11 @@ export function JoinWizard({
 
                     {payOptions.length > 1 && (
                       <div>
-                        <p className="text-sm font-semibold text-ink-800">How would you like to start?</p>
+                        <p className="text-sm font-semibold text-ink-800">How much would you like to pay today?</p>
                         <p className="mt-0.5 text-[0.8125rem] text-ink-400">
-                          {catchUpMonths > 1
-                            ? `This cycle started in ${formatMonth(pkg.start_month)}, so ${catchUpMonths} months are already due.`
-                            : "Pay the registration fee on its own today, or start your first month as well."}
+                          This cycle started in {formatMonth(pkg.start_month)}, so {catchUpMonths} months are already due.
                         </p>
-                        <div
-                          className={cn("mt-3 grid gap-3", payOptions.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2")}
-                          role="radiogroup"
-                          aria-label="What to pay today"
-                        >
+                        <div className="mt-3 grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Months to pay today">
                           {payOptions.map((m) => (
                             <button
                               type="button"
@@ -795,22 +828,12 @@ export function JoinWizard({
                                 months === m ? "border-forest-600 bg-forest-50 ring-4 ring-forest-500/10" : "border-line-strong bg-white hover:border-ink-300",
                               )}
                             >
-                              <p className="font-semibold text-ink-900">
-                                {m === 0 ? "Registration only" : m === 1 ? (catchUpMonths > 1 ? "First month only" : "Registration + first month") : `Catch up all ${m} months`}
-                              </p>
+                              <p className="font-semibold text-ink-900">{m === 1 ? "First month only" : `Catch up all ${m} months`}</p>
                               <p className="tnum mt-1 text-xl font-semibold tracking-[-0.02em] text-ink-900">
-                                {naira(pkg.registration_fee_kobo + pkg.monthly_amount_kobo * m)}
+                                {naira(fee + pkg.monthly_amount_kobo * m)}
                               </p>
                               <p className="mt-1 text-xs text-ink-500">
-                                {m === 0
-                                  ? catchUpMonths > 1
-                                    ? "Your account opens today. The months already due wait on your dashboard."
-                                    : `Your account opens today. Pay your first month from your dashboard by ${schedule[0]?.due ?? "its due date"}.`
-                                  : m === 1
-                                    ? catchUpMonths > 1
-                                      ? "Pay the other due months from your dashboard."
-                                      : `Your ${formatMonth(pkg.start_month)} savings are paid today.`
-                                    : "You'll be fully up to date."}
+                                {m === 1 ? "Pay the other due months from your dashboard." : "You'll be fully up to date."}
                               </p>
                             </button>
                           ))}
@@ -839,20 +862,21 @@ export function JoinWizard({
                         </button>
                       )}
                     </div>
-
-                    <ReviewStrip
-                      onEdit={goTo}
-                      rows={[
-                        { label: "You", value: `${values.full_name} · ${values.email}`, step: 0 },
-                        { label: "Home", value: [values.lga, values.state].filter(Boolean).join(", ") + (point ? ` · collect at ${point.name}` : ""), step: 1 },
-                        {
-                          label: "Emergency",
-                          value: `${values.emergency_contact_name} · ${values.emergency_contact_phone}`,
-                          step: 2,
-                        },
-                      ]}
-                    />
                   </>
+                )}
+                {step === 3 && (
+                  <ReviewStrip
+                    onEdit={goTo}
+                    rows={[
+                      { label: "You", value: `${values.full_name} · ${values.email}`, step: 0 },
+                      { label: "Home", value: [values.lga, values.state].filter(Boolean).join(", ") + (point ? ` · collect at ${point.name}` : ""), step: 1 },
+                      {
+                        label: "Emergency",
+                        value: `${values.emergency_contact_name} · ${values.emergency_contact_phone}`,
+                        step: 2,
+                      },
+                    ]}
+                  />
                 )}
 
                 {step === 4 && (
@@ -949,7 +973,7 @@ export function JoinWizard({
               ) : (
                 <div className="space-y-3">
                   <Button type="submit" size="lg" block loading={submitting} className="h-14 text-base">
-                    <Lock /> Pay {naira(todayKobo)} and open my account
+                    <Lock /> Pay {naira(todayKobo)} {pkg && fee === 0 ? `and start ${pkg.name}` : "and open my account"}
                   </Button>
                   <div className="flex items-center justify-between gap-3">
                     <Button type="button" variant="ghost" size="sm" onClick={() => goTo(3)}>
@@ -968,8 +992,8 @@ export function JoinWizard({
           <div className="sticky top-8 space-y-4">
             <div className="animate-rise">
               <AccountCard
-                packageName={pkg.name}
-                year={pkg.cycle_year}
+                packageName={cardName}
+                year={pkg?.cycle_year ?? cycleYear}
                 holder={values.full_name}
                 readyMonth={lastMonth}
                 collectAt={point?.name}
@@ -977,7 +1001,7 @@ export function JoinWizard({
                 priority
               />
             </div>
-            <p className="px-1 text-center text-xs text-ink-400">Your account number arrives the moment your first payment clears.</p>
+            <p className="px-1 text-center text-xs text-ink-400">{fee === 0 ? "You're registered, so there's no registration fee to pay." : "Your account number arrives the moment your payment clears."}</p>
             {receipt}
           </div>
         </aside>
@@ -1020,6 +1044,46 @@ function ReviewStrip({ rows, onEdit }: { rows: { label: string; value: string; s
         </div>
       ))}
     </div>
+  );
+}
+
+/** Registration only: what the fee gets you, and the packages to choose from later. */
+function MembershipStep({ feeKobo, packages }: { feeKobo: number; packages: PackagePreview[] }) {
+  return (
+    <>
+      <div className="rounded-2xl border border-line bg-cream p-5 sm:p-6">
+        <p className="text-sm font-semibold text-ink-800">What your {naira(feeKobo)} registration gets you</p>
+        <ul className="mt-3 space-y-2.5 text-sm text-ink-600">
+          {[
+            "Your Luxuriate account and customer ID, straight away",
+            "Your dashboard, with receipts for every payment",
+            "Any package, whenever you're ready, with no second registration fee",
+          ].map((t) => (
+            <li key={t} className="flex items-start gap-2.5">
+              <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-forest-600 text-cream">
+                <Check className="size-2.5" strokeWidth={3.5} />
+              </span>
+              {t}
+            </li>
+          ))}
+        </ul>
+      </div>
+      {packages.length > 0 && (
+        <div>
+          <p className="text-sm font-semibold text-ink-800">Packages you can choose from</p>
+          <p className="mt-0.5 text-[0.8125rem] text-ink-400">You&apos;ll pick one from your dashboard and start with its first month.</p>
+          <ul className="mt-3 grid gap-x-8 gap-y-1.5 text-sm sm:grid-cols-2">
+            {packages.map((p) => (
+              <li key={p.id} className="flex items-end">
+                <span className="text-ink-700">{p.name}</span>
+                <span className="leader" />
+                <span className="tnum font-semibold text-ink-800">{naira(p.monthly_amount_kobo)}/month</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
   );
 }
 

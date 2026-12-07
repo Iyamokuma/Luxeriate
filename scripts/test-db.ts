@@ -396,6 +396,94 @@ async function main() {
     await assert.rejects(db.query(`select public.change_enrollment_package($1, $2, $3)`, [kemiEnrollment, kemi, await pkg("bronze")]), /PLAN_STARTED/);
   });
 
+  console.log("\nRegistration on its own (membership)");
+
+  await as("postgres");
+  const ade = await mkUser("ade@example.com", "Ade Bello");
+
+  await test("the registration fee alone opens the account and issues a customer ID", async () => {
+    await as("service_role");
+    const p = await one<{ reference: string; amount_kobo: string; months: number; includes_registration: boolean }>(
+      `select * from public.prepare_registration_payment($1)`, [ade]);
+    assert.equal(Number(p!.amount_kobo), 300_000);
+    assert.equal(Number(p!.months), 0);
+    assert.equal(p!.includes_registration, true);
+    const r = (await one<{ r: Record<string, unknown> }>(`select public.finalize_payment($1, 300000) as r`, [p!.reference]))!.r;
+    assert.equal(r.kind, "registration");
+    assert.equal(r.activated, true);
+    assert.equal(r.enrollment_id, null);
+    assert.equal(r.needs_review, false);
+    assert.match(String(r.customer_code), /^LUX-2027-\d{6}$/);
+    const pr = await one<{ registration_paid_at: string | null; customer_code: string }>(
+      `select registration_paid_at, customer_code from public.profiles where id = $1`, [ade]);
+    assert.ok(pr!.registration_paid_at);
+    assert.equal(pr!.customer_code, r.customer_code);
+    const again = (await one<{ r: Record<string, unknown> }>(`select public.finalize_payment($1, 300000) as r`, [p!.reference]))!.r;
+    assert.equal(again.processed, false, "webhook and callback can both arrive");
+    await assert.rejects(db.query(`select * from public.prepare_registration_payment($1)`, [ade]), /ALREADY_REGISTERED/);
+  });
+
+  await test("a member joins a package later without paying the fee again, and keeps their ID", async () => {
+    const code = (await one<{ customer_code: string }>(`select customer_code from public.profiles where id = $1`, [ade]))!.customer_code;
+    const enr = (await one<{ id: string }>(`select public.create_enrollment($1, $2, $3) as id`, [ade, await pkg("silver"), portHarcourt]))!.id;
+    const e = await one<{ registration_fee_kobo: string }>(`select registration_fee_kobo from public.enrollments where id = $1`, [enr]);
+    assert.equal(Number(e!.registration_fee_kobo), 0);
+    const p = await one<{ reference: string; amount_kobo: string; includes_registration: boolean }>(
+      `select * from public.prepare_payment($1, $2, 1)`, [enr, ade]);
+    assert.equal(Number(p!.amount_kobo), 1_450_000, "Silver's first month only");
+    assert.equal(p!.includes_registration, false);
+    const r = (await one<{ r: Record<string, unknown> }>(`select public.finalize_payment($1, $2) as r`, [p!.reference, p!.amount_kobo]))!.r;
+    assert.equal(r.activated, true);
+    assert.equal(r.customer_code, code);
+    assert.equal(r.months_paid, 1);
+  });
+
+  await test("registration paid with a first month makes the customer a member too", async () => {
+    const f = await one<{ registration_paid_at: string | null; customer_code: string }>(
+      `select registration_paid_at, customer_code from public.profiles where id = $1`, [funmi]);
+    assert.ok(f!.registration_paid_at);
+    assert.equal(f!.customer_code, "LUX-2027-000001");
+    const enr = (await one<{ id: string }>(`select public.create_enrollment($1, $2, $3) as id`, [funmi, await pkg("student"), portHarcourt]))!.id;
+    const e = await one<{ registration_fee_kobo: string }>(`select registration_fee_kobo from public.enrollments where id = $1`, [enr]);
+    assert.equal(Number(e!.registration_fee_kobo), 0, "no second registration fee on a second package");
+  });
+
+  await test("registration-only payments show in the books and on the customer's own records", async () => {
+    await as("authenticated", owner);
+    const pay = await one<{ package_name: string; cycle_year: number; registration_kobo: string; customer_code: string }>(
+      `select package_name, cycle_year, registration_kobo, customer_code from public.payment_overview where user_id = $1 and enrollment_id is null`, [ade]);
+    assert.equal(pay!.package_name, "Registration");
+    assert.equal(Number(pay!.cycle_year), 2027);
+    assert.equal(Number(pay!.registration_kobo), 300_000);
+    const m = await one<{ plans: number }>(`select plans from public.member_overview where id = $1`, [ade]);
+    assert.equal(Number(m!.plans), 1);
+    await as("authenticated", ade);
+    const own = await all(`select id from public.payment_lines`);
+    assert.equal(own.length, 2, "the registration line and the Silver contribution");
+  });
+
+  await test("an unfinished package sign-up never charges the fee again once the customer registers", async () => {
+    await as("postgres");
+    const tola = await mkUser("tola@example.com", "Tola Ade");
+    await as("service_role");
+    const enr = (await one<{ id: string }>(`select public.create_enrollment($1, $2, $3) as id`, [tola, await pkg("bronze"), portHarcourt]))!.id;
+    const before = await one<{ registration_fee_kobo: string }>(`select registration_fee_kobo from public.enrollments where id = $1`, [enr]);
+    assert.equal(Number(before!.registration_fee_kobo), 300_000, "not a member yet");
+    const reg = await one<{ reference: string }>(`select * from public.prepare_registration_payment($1)`, [tola]);
+    await one(`select public.finalize_payment($1, 300000) as r`, [reg!.reference]);
+    const p = await one<{ amount_kobo: string; includes_registration: boolean }>(`select * from public.prepare_payment($1, $2, 1)`, [enr, tola]);
+    assert.equal(Number(p!.amount_kobo), 1_050_000, "Bronze's first month, no second fee");
+    assert.equal(p!.includes_registration, false);
+  });
+
+  await test("the registration fee is set once in Settings and package pages follow it", async () => {
+    await as("postgres");
+    await db.query(`update public.app_settings set registration_fee_kobo = 350000 where id = 1`);
+    const p = await one<{ registration_fee_kobo: string }>(`select registration_fee_kobo from public.packages where slug = 'gold' and cycle_year = 2027`);
+    assert.equal(Number(p!.registration_fee_kobo), 350_000);
+    await db.query(`update public.app_settings set registration_fee_kobo = 300000 where id = 1`);
+  });
+
   console.log(`\n\x1b[32m${passed} database tests passed.\x1b[0m\n`);
   await db.close();
 }

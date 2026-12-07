@@ -163,7 +163,7 @@ export function PackageDetail({
             </div>
             <p className="mt-4 text-sm text-ink-500">
               {regOnly
-                ? `Start with just the ${naira(pkg.registration_fee_kobo)} registration fee, or pay your ${monthName(pkg.start_month, "long")} contribution with it.`
+                ? `Pay the ${naira(pkg.registration_fee_kobo)} registration fee with your ${monthName(pkg.start_month, "long")} contribution to start today, or register on its own and choose your package later.`
                 : pkg.registration_fee_kobo > 0
                   ? `Your first payment covers the registration fee and the ${monthName(pkg.start_month, "long")} contribution.`
                   : `Your first payment covers the ${monthName(pkg.start_month, "long")} contribution.`}{" "}
@@ -213,11 +213,18 @@ export function PackageDetail({
                 </p>
               </div>
               {pkg.is_open ? (
-                <Button asChild size="lg" block className="mt-6">
-                  <Link href={`/join/${pkg.slug}`}>
-                    Join {pkg.name} <ArrowRight />
-                  </Link>
-                </Button>
+                <>
+                  <Button asChild size="lg" block className="mt-6">
+                    <Link href={`/join/${pkg.slug}`}>
+                      Join {pkg.name} <ArrowRight />
+                    </Link>
+                  </Button>
+                  {regOnly && (
+                    <Button asChild variant="ghost" size="sm" block className="mt-2">
+                      <Link href="/join/register">Or just register for {naira(pkg.registration_fee_kobo)} and choose later</Link>
+                    </Button>
+                  )}
+                </>
               ) : (
                 <Button size="lg" block className="mt-6" disabled>
                   <Lock /> Registration closed

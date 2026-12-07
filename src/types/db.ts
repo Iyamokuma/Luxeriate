@@ -25,6 +25,30 @@ export interface Profile {
   dva_account_name: string | null;
   dva_bank_name: string | null;
   created_at: string;
+  /** set once the registration fee is paid (migration 20261207000100; absent before it) */
+  registration_paid_at?: string | null;
+  /** the customer ID issued at registration */
+  customer_code?: string | null;
+  preferred_collection_point_id?: string | null;
+  referred_by_enrollment_id?: string | null;
+}
+
+/** public.member_overview: registered customers and how many plans they have. */
+export interface MemberOverview {
+  id: string;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  whatsapp: string | null;
+  address: string | null;
+  state: string | null;
+  lga: string | null;
+  customer_code: string | null;
+  registration_paid_at: string;
+  created_at: string;
+  preferred_collection_point_id: string | null;
+  preferred_collection_point_name: string | null;
+  plans: number;
 }
 
 export interface CollectionPoint {
@@ -145,7 +169,8 @@ export interface InstallmentOverview {
 export interface PaymentOverview {
   id: string;
   reference: string;
-  enrollment_id: string;
+  /** null for a registration paid on its own */
+  enrollment_id: string | null;
   user_id: string;
   provider: PaymentProvider;
   status: PaymentStatus;
@@ -161,7 +186,8 @@ export interface PaymentOverview {
   note: string | null;
   created_at: string;
   customer_code: string | null;
-  package_id: string;
+  package_id: string | null;
+  /** "Registration" for a registration paid on its own */
   package_name: string;
   cycle_year: number;
   full_name: string;
@@ -193,6 +219,8 @@ export interface AppSettings {
   send_overdue_notices: boolean;
   terms_content: string;
   terms_updated_at: string | null;
+  /** one registration fee for everyone (migration 20261207000100; absent before it) */
+  registration_fee_kobo?: number;
 }
 
 export interface EmailTemplate {
@@ -209,13 +237,15 @@ export interface EmailTemplate {
 export interface FinalizeResult {
   processed: boolean;
   reason?: string;
+  /** "registration": the fee on its own, no plan (enrollment_id and package_name are null) */
+  kind?: "plan" | "registration";
   payment_id: string;
   reference: string;
-  enrollment_id: string;
+  enrollment_id: string | null;
   user_id: string;
   email: string;
   full_name: string;
-  package_name: string;
+  package_name: string | null;
   amount_kobo: number;
   registration_paid: boolean;
   months_paid: number;

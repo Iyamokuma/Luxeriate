@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Check, Copy, Download, ShoppingBasket } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { PackagesButton, PackagesTrigger } from "@/components/marketing/package-browser";
 import Image from "next/image";
@@ -8,7 +9,7 @@ import { PantryStage } from "@/components/three/pantry-stage";
 import { FOOD } from "@/lib/food-photos";
 import { THEME_STYLES } from "@/lib/constants";
 import { getCatalog, getCollectionPoints, getPublicSettings } from "@/lib/data/catalog";
-import { registrationOnlyReadyForSite } from "@/lib/db-features";
+import { membershipReadyForSite } from "@/lib/db-features";
 import { monthName, naira, nairaShort, whatsappLink } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { PackageWithItems } from "@/types/db";
@@ -74,7 +75,7 @@ export default async function HomePage() {
     getCatalog(),
     getCollectionPoints(),
     getPublicSettings(),
-    registrationOnlyReadyForSite(),
+    membershipReadyForSite(),
   ]);
   // "Port Harcourt or Benin City"
   const hubNames = points.map((p) => p.name).join(points.length > 2 ? ", " : " or ");
@@ -112,9 +113,11 @@ export default async function HomePage() {
                 Every naira is tracked, receipted and verified.
               </p>
               <div className="mt-9 flex animate-fade-up flex-wrap items-center gap-x-7 gap-y-4 [animation-delay:240ms]">
-                <PackagesButton className="h-[3.25rem] rounded-xl px-6">
-                  Choose a package <ArrowRight />
-                </PackagesButton>
+                <Button asChild variant="ink" size="lg" className="h-[3.25rem] rounded-xl px-6">
+                  <Link href="/join">
+                    Join us <ArrowRight />
+                  </Link>
+                </Button>
                 <Link href="#who-we-are" className="group text-[0.9375rem] font-semibold text-ink-800">
                   <span className="border-b border-ink-900/25 pb-0.5 transition-colors group-hover:border-ink-900">Who we are</span>
                 </Link>
@@ -527,9 +530,11 @@ export default async function HomePage() {
                 : "Opening your account takes about three minutes on your phone. Your customer ID arrives by email as soon as your first payment is confirmed."}
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-x-7 gap-y-4">
-              <PackagesButton variant="light" className="h-[3.25rem] rounded-xl px-6 text-ink-950">
-                Choose a package <ArrowRight />
-              </PackagesButton>
+              <Button asChild variant="light" size="lg" className="h-[3.25rem] rounded-xl px-6 text-ink-950">
+                <Link href="/join">
+                  Join us <ArrowRight />
+                </Link>
+              </Button>
               <Link href="/login" className="group text-[0.9375rem] font-semibold text-cream">
                 <span className="border-b border-white/30 pb-0.5 transition-colors group-hover:border-cream">I already have an account</span>
               </Link>

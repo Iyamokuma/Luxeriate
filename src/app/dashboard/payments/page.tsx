@@ -13,6 +13,7 @@ import { getEnrollmentDetail, getMyEnrollments } from "@/lib/data/customer";
 import { CHANNEL_LABEL, ENROLLMENT_LABEL, INSTALLMENT_LABEL } from "@/lib/constants";
 import { formatDate, formatDateTime, formatMonth, naira, percent, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import type { PaymentOverview } from "@/types/db";
 
 export const metadata: Metadata = { title: "Payments & receipts" };
 
@@ -35,8 +36,19 @@ const stateTone = { paid: "forest", due: "clay", late: "danger", upcoming: "neut
 async function PaymentsContent() {
   const session = await getSession("customer");
   if (!session) redirect("/login?next=/dashboard/payments");
-  const enrollments = await getMyEnrollments(session);
-  if (!enrollments.length) {
+  const [enrollments, { data: regData }] = await Promise.all([
+    getMyEnrollments(session),
+    // a registration paid on its own belongs to no plan
+    session.supabase
+      .from("payment_overview")
+      .select("*")
+      .eq("user_id", session.userId)
+      .is("enrollment_id", null)
+      .eq("status", "success")
+      .order("paid_at", { ascending: false }),
+  ]);
+  const registrations = (regData ?? []) as PaymentOverview[];
+  if (!enrollments.length && !registrations.length) {
     return (
       <Card>
         <EmptyState icon={<Receipt />} title="No payments yet" description="Your receipts will appear here after your first payment." />
@@ -44,7 +56,7 @@ async function PaymentsContent() {
     );
   }
   const details = await Promise.all(enrollments.map((e) => getEnrollmentDetail(session, e.id).then((d) => ({ e, ...d }))));
-  const allPayments = details.flatMap((d) => d.payments);
+  const allPayments = [...registrations, ...details.flatMap((d) => d.payments)];
   const totalPaid = allPayments.reduce((t, p) => t + Number(p.amount_kobo), 0);
   const nextDue = details
     .filter((d) => d.e.status === "active")
@@ -64,6 +76,51 @@ async function PaymentsContent() {
         />
         <Summary label="Still to pay" value={naira(remaining)} sub="Across active plans" />
       </dl>
+
+      {registrations.length > 0 && (
+        <section className="space-y-5">
+          <div>
+            <p className="font-mono text-[0.625rem] font-medium uppercase tracking-[0.16em] text-ink-400">Your account</p>
+            <h2 className="mt-1 text-2xl font-semibold tracking-tight text-ink-900">Registration</h2>
+          </div>
+          <Card className="overflow-hidden">
+            <CardContent className="px-0 pb-0 pt-0 sm:px-0">
+              <TableWrap>
+                <Table>
+                  <THead>
+                    <tr>
+                      <TH>Date</TH>
+                      <TH>Covers</TH>
+                      <TH>Method</TH>
+                      <TH>Receipt</TH>
+                      <TH className="text-right">Amount</TH>
+                      <TH className="w-12" />
+                    </tr>
+                  </THead>
+                  <tbody>
+                    {registrations.map((p) => (
+                      <TR key={p.id}>
+                        <TD className="text-ink-900">{formatDateTime(p.paid_at)}</TD>
+                        <TD>Registration fee</TD>
+                        <TD>{CHANNEL_LABEL[p.channel ?? ""] ?? p.channel ?? "—"}</TD>
+                        <TD className="font-mono text-xs">{p.receipt_number}</TD>
+                        <TD className="tnum text-right font-semibold text-ink-900">{naira(p.amount_kobo)}</TD>
+                        <TD>
+                          <Button asChild variant="ghost" size="icon-sm" aria-label="Download receipt PDF">
+                            <a href={`/api/receipts/${p.id}`} target="_blank" rel="noreferrer">
+                              <Download />
+                            </a>
+                          </Button>
+                        </TD>
+                      </TR>
+                    ))}
+                  </tbody>
+                </Table>
+              </TableWrap>
+            </CardContent>
+          </Card>
+        </section>
+      )}
 
       {details.map(({ e, payments, installments }) => (
         <section key={e.id} className="space-y-5">

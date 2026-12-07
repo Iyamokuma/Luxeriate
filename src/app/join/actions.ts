@@ -4,7 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { createPublicClient } from "@/lib/supabase/public";
 import { getSession, isStaff } from "@/lib/auth";
-import { startPayment, type StartPaymentResult } from "@/lib/payments";
+import { startPayment, startRegistrationPayment, type StartPaymentResult } from "@/lib/payments";
+import { membershipReady } from "@/lib/db-features";
 import { accountSchema, detailsSchema, fieldErrors, normalisePhone, termsSchema } from "@/lib/validation";
 
 export async function checkReferral(code: string) {
@@ -134,5 +135,103 @@ export async function registerAndPay(input: {
   }
 
   const payment = await startPayment({ enrollmentId: enrollmentId!, userId: userId!, months: input.months });
+  return { ok: true, payment };
+}
+
+/**
+ * "Join us → Registration only": open the account, then pay the registration
+ * fee on its own. The package is chosen later from the dashboard. The
+ * collection point and referral code given here are kept on the profile and
+ * used for the customer's first package.
+ */
+export async function registerMember(input: {
+  details: Record<string, unknown>;
+  account?: { password: string; confirm_password: string };
+  acceptTerms: boolean;
+}): Promise<RegisterResult> {
+  if (!(await membershipReady())) {
+    return { ok: false, error: "Registration on its own isn't available yet. Please choose a package to join." };
+  }
+  const session = await getSession("customer");
+
+  const details = detailsSchema.safeParse(session ? { ...input.details, email: session.email } : input.details);
+  if (!details.success) return { ok: false, error: "Please check your details.", fieldErrors: fieldErrors(details.error), step: 0 };
+
+  const terms = termsSchema.safeParse({ accept_terms: input.acceptTerms });
+  if (!terms.success) return { ok: false, error: "Please accept the terms and conditions.", fieldErrors: fieldErrors(terms.error), step: 2 };
+
+  if (session && isStaff(session.profile)) {
+    return { ok: false, error: "Staff accounts can't register as customers. Please use a separate customer account." };
+  }
+  if (session?.profile.registration_paid_at) {
+    return { ok: false, error: "You're already registered. Choose your package from your dashboard." };
+  }
+
+  const d = details.data;
+  const admin = createAdminClient();
+
+  // A referral code is checked now and remembered for the first package.
+  let referredBy: string | null = null;
+  if (d.referral_code) {
+    const { data: ref } = await admin
+      .from("enrollments")
+      .select("id, user_id")
+      .eq("referral_code", d.referral_code.trim().toUpperCase())
+      .in("status", ["active", "completed"])
+      .limit(1)
+      .maybeSingle();
+    if (!ref || ref.user_id === session?.userId) {
+      return { ok: false, error: "That referral code isn't valid.", fieldErrors: { referral_code: "We couldn't find that code" }, step: 0 };
+    }
+    referredBy = ref.id as string;
+  }
+
+  const { data: point } = await admin.from("collection_points").select("id").eq("id", d.collection_point_id).eq("is_active", true).maybeSingle();
+  if (!point) return { ok: false, error: "Please choose a collection point.", fieldErrors: { collection_point_id: "Please choose a collection point." }, step: 0 };
+
+  let userId = session?.userId;
+  let createdNow = false;
+  if (!userId) {
+    const account = accountSchema.safeParse(input.account ?? {});
+    if (!account.success) return { ok: false, error: "Please choose a password.", fieldErrors: fieldErrors(account.error), step: 2 };
+    const { data, error } = await admin.auth.admin.createUser({
+      email: d.email,
+      password: account.data.password,
+      email_confirm: true,
+      user_metadata: { full_name: d.full_name, phone: normalisePhone(d.phone) },
+    });
+    if (error || !data.user) {
+      const exists = /already|registered|exists/i.test(error?.message ?? "");
+      return exists
+        ? { ok: false, exists: true, error: "An account with this email already exists. Log in to finish registering.", step: 0, fieldErrors: { email: "This email already has an account" } }
+        : { ok: false, error: "We couldn't create your account. Please try again." };
+    }
+    userId = data.user.id;
+    createdNow = true;
+  }
+
+  const { error: profileError } = await admin
+    .from("profiles")
+    .update({
+      full_name: d.full_name,
+      phone: normalisePhone(d.phone),
+      whatsapp: normalisePhone(d.whatsapp),
+      address: d.address,
+      state: d.state,
+      lga: d.lga,
+      emergency_contact_name: d.emergency_contact_name,
+      emergency_contact_phone: normalisePhone(d.emergency_contact_phone),
+      preferred_collection_point_id: d.collection_point_id,
+      ...(referredBy ? { referred_by_enrollment_id: referredBy } : {}),
+    })
+    .eq("id", userId);
+  if (profileError) console.error("[join] member profile update failed", profileError);
+
+  if (createdNow) {
+    const supabase = await createClient("customer");
+    await supabase.auth.signInWithPassword({ email: d.email, password: input.account!.password });
+  }
+
+  const payment = await startRegistrationPayment({ userId: userId! });
   return { ok: true, payment };
 }

@@ -13,7 +13,6 @@ export function PayButton({
   monthlyKobo,
   remainingMonths,
   registrationKobo = 0,
-  allowRegistrationOnly = false,
   creditKobo = 0,
   defaultMonths = 1,
   nextMonths,
@@ -26,10 +25,8 @@ export function PayButton({
   enrollmentId: string;
   monthlyKobo: number;
   remainingMonths: number;
-  /** registration fee still owed */
+  /** registration fee still owed (a member's plans have none) */
   registrationKobo?: number;
-  /** let the customer pay that fee on its own (0 months) */
-  allowRegistrationOnly?: boolean;
   creditKobo?: number;
   defaultMonths?: number;
   nextMonths: string[];
@@ -39,14 +36,14 @@ export function PayButton({
   block?: boolean;
   autoOpen?: boolean;
 }) {
-  const minMonths = allowRegistrationOnly && registrationKobo > 0 ? 0 : 1;
+  const minMonths = 1;
   const [open, setOpen] = useState(Boolean(autoOpen));
   const [months, setMonths] = useState(Math.max(minMonths, Math.min(defaultMonths, remainingMonths)));
   const [pending, startTransition] = useTransition();
   const { checkout, dialog } = useCheckout();
   const total = Math.max(100, monthlyKobo * months + registrationKobo - creditKobo);
   const covered = nextMonths.slice(0, months);
-  const showStepper = remainingMonths > 1 || (minMonths === 0 && remainingMonths >= 1);
+  const showStepper = remainingMonths > 1;
 
   const pay = () =>
     startTransition(async () => {
@@ -66,9 +63,7 @@ export function PayButton({
           <DialogHeader>
             <DialogTitle>{registrationKobo ? "Activate your account" : "Make a payment"}</DialogTitle>
             <DialogDescription>
-              {registrationKobo && minMonths === 0
-                ? "Pay the registration fee on its own and start your months later, or add your first month now."
-                : remainingMonths > 1
+              {remainingMonths > 1
                   ? "Pay for the next month, or pay ahead for several at once."
                   : "Pay your final month."}
             </DialogDescription>
@@ -87,7 +82,7 @@ export function PayButton({
                 </Button>
                 <div className="text-center">
                   <p className="tnum font-display text-2xl font-semibold text-ink-900">{months}</p>
-                  <p className="text-xs text-ink-500">{months === 0 ? "months · registration only" : `month${months === 1 ? "" : "s"}`}</p>
+                  <p className="text-xs text-ink-500">month{months === 1 ? "" : "s"}</p>
                 </div>
                 <Button variant="subtle" size="icon" onClick={() => setMonths((m) => Math.min(remainingMonths, m + 1))} disabled={months >= remainingMonths} aria-label="More months">
                   <Plus />
@@ -101,14 +96,12 @@ export function PayButton({
                   <span className="tnum font-semibold text-ink-900">{naira(registrationKobo)}</span>
                 </div>
               )}
-              {months > 0 && (
-                <div className="flex justify-between gap-4">
-                  <span className="text-ink-500">
-                    {covered.length <= 2 ? covered.join(" & ") : `${covered[0]} – ${covered[covered.length - 1]}`}
-                  </span>
-                  <span className="tnum font-semibold text-ink-900">{naira(monthlyKobo * months)}</span>
-                </div>
-              )}
+              <div className="flex justify-between gap-4">
+                <span className="text-ink-500">
+                  {covered.length <= 2 ? covered.join(" & ") : `${covered[0]} – ${covered[covered.length - 1]}`}
+                </span>
+                <span className="tnum font-semibold text-ink-900">{naira(monthlyKobo * months)}</span>
+              </div>
               {creditKobo > 0 && (
                 <div className="flex justify-between">
                   <span className="text-ink-500">Credit on your account</span>
@@ -120,9 +113,6 @@ export function PayButton({
                 <span className="font-semibold text-ink-900">Total</span>
                 <span className="tnum font-display text-2xl font-semibold text-ink-900">{naira(total)}</span>
               </div>
-              {months === 0 && nextMonths[0] && (
-                <p className="text-xs text-ink-500">Your account opens straight away. Pay {nextMonths[0]} and the rest from your dashboard.</p>
-              )}
             </div>
           </DialogBody>
           <DialogFooter>

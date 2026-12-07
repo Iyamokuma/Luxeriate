@@ -20,6 +20,15 @@ async function NewPackage({ searchParams }: { searchParams: PageProps<"/admin/pa
   const sp = await searchParams;
   const session = await requireStaff("packages.manage");
   const requested = Number(firstParam(sp.year));
-  const { year } = await getCycleYears(session, firstParam(sp.year));
-  return <PackageEditor year={requested >= 2024 && requested <= 2100 ? requested : year} customers={0} />;
+  const [{ year }, { data: settings }] = await Promise.all([
+    getCycleYears(session, firstParam(sp.year)),
+    session.supabase.from("app_settings").select("*").eq("id", 1).maybeSingle<{ registration_fee_kobo?: number }>(),
+  ]);
+  return (
+    <PackageEditor
+      year={requested >= 2024 && requested <= 2100 ? requested : year}
+      customers={0}
+      settingsFeeKobo={settings?.registration_fee_kobo}
+    />
+  );
 }
