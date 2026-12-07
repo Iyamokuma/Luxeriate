@@ -23,7 +23,11 @@ async function main() {
   if (existing) {
     userId = existing.id;
     console.log(`Found existing account for ${email}.`);
-    if (password) await admin.auth.admin.updateUserById(userId!, { password });
+    if (password) {
+      const { error } = await admin.auth.admin.updateUserById(userId!, { password });
+      if (error) throw error;
+      console.log("Password updated.");
+    }
   } else {
     if (!password || password.length < 8) throw new Error("Provide a password of at least 8 characters for a new account.");
     const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name } });
