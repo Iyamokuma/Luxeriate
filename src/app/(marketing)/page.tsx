@@ -2,12 +2,13 @@ import Link from "next/link";
 import { ArrowRight, Check, Copy, Download, ShoppingBasket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { PackagesButton, PackagesTrigger } from "@/components/marketing/package-browser";
+import { PackagesButton } from "@/components/marketing/package-browser";
+import { PackageCard } from "@/components/marketing/package-card";
+import { isFeatured } from "@/lib/packages";
 import Image from "next/image";
 import { HeroCollage, MarketBand, PantryStrip } from "@/components/marketing/food-visuals";
 import { PantryStage } from "@/components/three/pantry-stage";
 import { FOOD } from "@/lib/food-photos";
-import { THEME_STYLES } from "@/lib/constants";
 import { getCatalog, getCollectionPoints, getPublicSettings } from "@/lib/data/catalog";
 import { membershipReadyForSite } from "@/lib/db-features";
 import { monthName, naira, nairaShort, whatsappLink } from "@/lib/format";
@@ -279,36 +280,16 @@ export default async function HomePage() {
           </div>
 
           {packages.length > 0 && (
-            <ul className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="mt-14 grid items-stretch gap-x-6 gap-y-10 md:grid-cols-2 lg:grid-cols-3">
               {packages.map((p) => (
-                <li key={p.id}>
-                  <PackagesTrigger
-                    slug={p.slug}
-                    className="group flex w-full items-center justify-between gap-4 rounded-2xl border border-ink-900/[0.07] bg-white p-5 text-left shadow-[0_1px_2px_rgb(30_26_22/0.03)] transition-[transform,box-shadow] duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_48px_-28px_rgb(60_40_10/0.35)]"
-                  >
-                    <span className="min-w-0">
-                      <span className="flex items-center gap-2">
-                        <span aria-hidden className={cn("size-2 rounded-full", (THEME_STYLES[p.theme] ?? THEME_STYLES.oat).dot)} />
-                        <span className="text-[1rem] font-bold tracking-[-0.02em] text-ink-950">{p.name}</span>
-                        {p.badge && (
-                          <span className="rounded-full bg-ink-950 px-2 py-0.5 font-mono text-[0.5rem] font-medium uppercase tracking-[0.14em] text-cream">
-                            {p.badge}
-                          </span>
-                        )}
-                      </span>
-                      <span className="mt-2 block font-mono text-[1.5rem] font-medium leading-none tracking-[-0.05em] text-ink-950">
-                        {naira(p.monthly_amount_kobo)}
-                        <span className="ml-1 font-sans text-[0.75rem] font-normal tracking-normal text-ink-400">/ month</span>
-                      </span>
-                      <span className="mt-2 block text-[0.75rem] text-ink-500">
-                        {p.package_items.length} items
-                        {p.savings_return_kobo > 0 ? ` · ${naira(p.savings_return_kobo)} savings return` : ""}
-                      </span>
-                    </span>
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-ink-900/[0.05] text-ink-700 transition-colors group-hover:bg-ink-950 group-hover:text-cream">
-                      <ArrowRight className="size-4" />
-                    </span>
-                  </PackagesTrigger>
+                <li key={p.id} className="flex">
+                  <PackageCard
+                    pkg={p}
+                    featured={isFeatured(p)}
+                    href={p.is_open ? `/join/${p.slug}` : `/packages/${p.slug}`}
+                    cta={p.is_open ? "Get started" : "View package"}
+                    className="w-full"
+                  />
                 </li>
               ))}
             </ul>

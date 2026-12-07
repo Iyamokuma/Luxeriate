@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, CalendarDays, Gift, Lock, MapPin, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PackageCard } from "@/components/marketing/package-card";
+import { isFeatured } from "@/lib/packages";
 import { contributionPeriod, monthName, naira } from "@/lib/format";
 import { qtyLabel } from "@/lib/quantity";
 import { THEME_STYLES } from "@/lib/constants";
@@ -221,7 +222,7 @@ export function PackageDetail({
                   </Button>
                   {regOnly && (
                     <Button asChild variant="ghost" size="sm" block className="mt-2">
-                      <Link href="/join/register">Or just register for {naira(pkg.registration_fee_kobo)} and choose later</Link>
+                      <Link href="/join">Or just register for {naira(pkg.registration_fee_kobo)} and choose later</Link>
                     </Button>
                   )}
                 </>
@@ -247,9 +248,9 @@ export function PackageDetail({
                 See all packages
               </Link>
             </div>
-            <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-10 grid items-stretch gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
               {others.map((p) => (
-                <PackageCard key={p.id} pkg={p} />
+                <PackageCard key={p.id} pkg={p} featured={isFeatured(p)} href={p.is_open ? `/join/${p.slug}` : `/packages/${p.slug}`} cta={p.is_open ? "Get started" : "View package"} />
               ))}
             </div>
           </div>

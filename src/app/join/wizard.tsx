@@ -27,11 +27,11 @@ import { useCheckout } from "@/components/payments/checkout";
 import { STATES, lgasFor } from "@/lib/data/nigeria";
 import { firstName, formatMonth, naira, plural } from "@/lib/format";
 import { buildSchedule, ordinal, prettyPhone, samePhone, suggestEmail } from "@/lib/onboarding";
-import { qtyLabel } from "@/lib/quantity";
 import { accountSchema, detailsSchema, fieldErrors } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import type { CollectionPoint, PackageWithItems } from "@/types/db";
-import { checkReferral, registerAndPay, registerMember } from "../actions";
+import { PackagePicker } from "@/components/join/package-picker";
+import { checkReferral, registerAndPay, registerMember } from "./actions";
 
 type Values = {
   full_name: string;
@@ -49,16 +49,18 @@ type Values = {
 
 type Account = (Omit<Values, "collection_point_id" | "referral_code"> & { preferred_collection_point_id?: string | null }) | null;
 
-/** A package shown on the "Registration only" plan step, to choose from later. */
-type PackagePreview = { id: string; name: string; monthly_amount_kobo: number; savings_return_kobo: number };
-
 const CHAPTERS = [
   { label: "You", fields: ["full_name", "email", "phone", "whatsapp"], minutes: 1 },
   { label: "Home", fields: ["address", "state", "lga", "collection_point_id"], minutes: 1 },
   { label: "Your circle", fields: ["emergency_contact_name", "emergency_contact_phone", "referral_code"], minutes: 0.5 },
-  { label: "Plan", fields: [], minutes: 0.25 },
+  { label: "Package", fields: ["package"], minutes: 0.5 },
   { label: "Secure & pay", fields: ["password", "confirm_password", "accept_terms"], minutes: 0.25 },
 ] as const;
+
+/** Months between a package's first month and today, counting both (≤ 0 before it starts). */
+function monthsElapsed(startMonth: string, today: string) {
+  return (Number(today.slice(0, 4)) - Number(startMonth.slice(0, 4))) * 12 + (Number(today.slice(5, 7)) - Number(startMonth.slice(5, 7))) + 1;
+}
 
 const chapterOf = (field: string) => {
   const i = CHAPTERS.findIndex((c) => (c.fields as readonly string[]).includes(field));
@@ -66,36 +68,50 @@ const chapterOf = (field: string) => {
 };
 
 /**
- * Opening an account. With a package: registration (unless already paid) plus
- * the first month(s), in one payment. Without one (`pkg` null, "Join us →
- * Registration only"): the registration fee on its own; the package is chosen
- * later from the dashboard.
+ * "Join us": opening an account. Registration is always part of it; a package
+ * is an add-on chosen on the fourth step. With a package, the registration fee
+ * and the first month(s) are paid together. With "register only", just the fee;
+ * the package is chosen later from the dashboard. Someone already registered
+ * pays no fee and only picks their package.
  */
 export function JoinWizard({
-  pkg,
+  packages,
+  initialPackageId,
+  allowRegisterOnly,
   points,
   account,
   registrationFeeKobo,
   cycleYear,
-  packages = [],
-  catchUpMonths = 1,
-  dueNowMonths = catchUpMonths,
+  today,
 }: {
-  pkg: PackageWithItems | null;
+  /** the packages open for sign-up */
+  packages: PackageWithItems[];
+  /** pre-selected when arriving from a package's page */
+  initialPackageId?: string | null;
+  /** offer "register only" (needs the database to support it, and someone not yet registered) */
+  allowRegisterOnly: boolean;
   points: CollectionPoint[];
   account: Account;
   /** what registration costs this customer today: 0 once they've registered */
   registrationFeeKobo: number;
   cycleYear: number;
-  /** registration only: the packages they'll be able to choose from */
-  packages?: PackagePreview[];
-  catchUpMonths?: number;
-  /** months already due today (0 before the cycle starts) */
-  dueNowMonths?: number;
+  /** today in Lagos (YYYY-MM-DD), from the server so both sides agree */
+  today: string;
 }) {
-  const draftKey = `lux:join:${pkg?.slug ?? "register"}`;
+  const draftKey = "lux:join";
   const fee = registrationFeeKobo;
-  const chapterLabels = CHAPTERS.map((c, i) => (i === 3 && !pkg ? "Membership" : c.label));
+  const registered = fee === 0;
+  // a package id, null for "register only", undefined until they choose
+  const [choice, setChoice] = useState<string | null | undefined>(
+    initialPackageId && packages.some((p) => p.id === initialPackageId) ? initialPackageId : undefined,
+  );
+  const pkg = (choice && packages.find((p) => p.id === choice)) || null;
+  const initialPkg = packages.find((p) => p.id === initialPackageId) ?? null;
+  // Joining after the cycle started: the months already due can be paid now.
+  const elapsed = pkg ? monthsElapsed(pkg.start_month, today) : 0;
+  const catchUpMonths = pkg ? Math.max(1, Math.min(pkg.duration_months, elapsed)) : 1;
+  const dueNowMonths = pkg ? Math.max(0, Math.min(pkg.duration_months, elapsed)) : 0;
+  const chapterLabels = CHAPTERS.map((c, i) => (i === 3 ? (registered ? "Package" : "Add a package") : c.label));
   const [values, setValues] = useState<Values>(() => ({
     full_name: account?.full_name ?? "",
     email: account?.email ?? "",
@@ -114,8 +130,12 @@ export function JoinWizard({
     emergency_contact_phone: prettyPhone(account?.emergency_contact_phone ?? ""),
     referral_code: "",
   }));
-  // A returning customer whose basics are already on file starts at "Home".
-  const [step, setStep] = useState(() => (account && stepErrors(0, values, true).ok ? 1 : 0));
+  // A returning customer starts at the first chapter that still needs something.
+  const [step, setStep] = useState(() => {
+    if (!account) return 0;
+    for (let s = 0; s < 3; s++) if (!stepErrors(s, values, false).ok) return s;
+    return 3;
+  });
   const [reached, setReached] = useState(step);
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
   const [sameWhatsapp, setSameWhatsapp] = useState(!account?.whatsapp || account.whatsapp === account.phone);
@@ -130,7 +150,6 @@ export function JoinWizard({
   const [refFromLink, setRefFromLink] = useState(false);
   const [referral, setReferral] = useState<{ state: "idle" | "checking" | "valid" | "invalid"; referrer?: string }>({ state: "idle" });
   const [summaryOpen, setSummaryOpen] = useState(false);
-  const [showAllItems, setShowAllItems] = useState(false);
   const topRef = useRef<HTMLDivElement>(null);
   const { checkout, dialog } = useCheckout({ onCancelHref: "/dashboard" });
 
@@ -163,11 +182,15 @@ export function JoinWizard({
     try {
       const raw = sessionStorage.getItem(draftKey);
       if (!raw) return;
-      const draft = JSON.parse(raw) as { v?: number; values?: Partial<Values>; step?: number; reached?: number } & Partial<Values>;
-      const saved = draft.v === 2 ? draft.values ?? {} : draft;
+      const draft = JSON.parse(raw) as { v?: number; values?: Partial<Values>; step?: number; reached?: number; choice?: string | null } & Partial<Values>;
+      const saved = draft.v === 2 || draft.v === 3 ? draft.values ?? {} : draft;
       /* eslint-disable react-hooks/set-state-in-effect */
       setValues((v) => ({ ...v, ...saved }));
-      if (draft.v === 2 && draft.step && draft.step > 0) {
+      // the package they had picked, unless they arrived from a package's page
+      if (draft.v === 3 && !initialPackageId && (draft.choice === null ? allowRegisterOnly : packages.some((p) => p.id === draft.choice))) {
+        setChoice(draft.choice);
+      }
+      if ((draft.v === 2 || draft.v === 3) && draft.step && draft.step > 0) {
         const s = Math.min(draft.step, 3);
         setStep(s);
         setReached(Math.max(s, Math.min(draft.reached ?? s, 3)));
@@ -177,14 +200,22 @@ export function JoinWizard({
       }
       /* eslint-enable react-hooks/set-state-in-effect */
     } catch {}
+    // restore once, on arrival
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account, draftKey]);
 
   useEffect(() => {
     if (account) return;
     try {
-      sessionStorage.setItem(draftKey, JSON.stringify({ v: 2, values, step, reached }));
+      sessionStorage.setItem(draftKey, JSON.stringify({ v: 3, values, step, reached, choice }));
     } catch {}
-  }, [values, step, reached, account, draftKey]);
+  }, [values, step, reached, choice, account, draftKey]);
+
+  const choose = (next: string | null) => {
+    setChoice(next);
+    setMonths(1);
+    setErrors((er) => ({ ...er, package: "" }));
+  };
 
   // A referral code from a shared link (?ref=CODE), remembered across the site.
   useEffect(() => {
@@ -251,7 +282,13 @@ export function JoinWizard({
   };
 
   const validate = (s: number) => {
-    if (s === 3) return true;
+    if (s === 3) {
+      const missing = choice === undefined || (choice === null && !allowRegisterOnly);
+      if (!missing) return true;
+      setErrors({ package: allowRegisterOnly ? "Choose a package, or register only for now." : "Choose the package you'd like to start." });
+      document.getElementById("package")?.focus();
+      return false;
+    }
     if (s === 4) return true;
     const r = stepErrors(s, { ...values, whatsapp: whatsappValue }, false);
     const fe = { ...r.errors };
@@ -286,6 +323,7 @@ export function JoinWizard({
   };
 
   const submit = async () => {
+    if (!validate(3)) return goTo(3);
     const fe: Record<string, string> = {};
     if (!account) {
       const a = accountSchema.safeParse({ password, confirm_password: confirm });
@@ -326,7 +364,7 @@ export function JoinWizard({
 
   const headline = [
     {
-      title: account ? `Welcome back, ${first}. Is this still you?` : "Let's open your savings account.",
+      title: account ? `Welcome back, ${first}. Is this still you?` : "Let's open your Luxuriate account.",
       sub: account
         ? "We've filled in what we know. Change anything that's out of date."
         : "Start with the basics. It takes about three minutes, and you only pay at the very end.",
@@ -339,14 +377,16 @@ export function JoinWizard({
       title: "Who's in your corner?",
       sub: "Someone we can call if we can't reach you, and the friend who sent you here, if anyone did.",
     },
-    pkg
+    registered
       ? {
-          title: "Here's your plan.",
-          sub: `${plural(pkg.duration_months, "month")} of ${naira(pkg.monthly_amount_kobo)}, then a full box of foodstuff with your name on it.`,
+          title: "Choose your package.",
+          sub: "You're already registered, so there's no registration fee. Your package starts with its first month.",
         }
       : {
-          title: "Here's your membership.",
-          sub: `One ${naira(fee)} registration fee opens your account and issues your customer ID. Choose your package whenever you're ready.`,
+          title: "Add a package.",
+          sub: allowRegisterOnly
+            ? `Every account starts with the one-time ${naira(fee)} registration. Add a package to start saving today, or register only and choose one from your dashboard later.`
+            : `Every account starts with the one-time ${naira(fee)} registration, paid together with your package's first month.`,
         },
     {
       title: account ? "Last step: confirm and pay." : "Last step: lock it in.",
@@ -360,19 +400,28 @@ export function JoinWizard({
 
   const receipt = (
     <div className="rounded-2xl border border-line bg-cream">
+      <p className="border-b border-line px-5 py-3 text-[0.6875rem] font-semibold uppercase tracking-[0.16em] text-ink-400">Your order</p>
       <div className="space-y-2.5 p-5 text-sm">
         {fee > 0 ? (
-          <Line label="Registration (one-time)" value={naira(fee)} />
+          <Line label="Registration · one-time" value={naira(fee)} />
         ) : (
-          <p className="flex items-center gap-1.5 text-[0.8125rem] text-forest-700">
-            <Check className="size-3.5" strokeWidth={3} /> You&apos;re registered: no registration fee
-          </p>
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-ink-500">Registration</span>
+            <span className="inline-flex items-center gap-1 font-semibold text-forest-700">
+              <Check className="size-3.5" strokeWidth={3} /> Paid
+            </span>
+          </div>
         )}
-        {pkg && (
+        {pkg ? (
           <Line
-            label={months === 1 ? `${formatMonth(pkg.start_month)} savings` : `${months} months' savings`}
+            label={`${pkg.name} · ${months === 1 ? formatMonth(pkg.start_month) : `${months} months`}`}
             value={naira(pkg.monthly_amount_kobo * months)}
           />
+        ) : (
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-ink-500">Package</span>
+            <span className="text-ink-400">{choice === null ? "Choose later" : "Not chosen yet"}</span>
+          </div>
         )}
         <div className="h-px bg-line" />
         <div className="flex items-baseline justify-between">
@@ -386,11 +435,9 @@ export function JoinWizard({
               Then {naira(pkg.monthly_amount_kobo)} on the {ordinal(pkg.due_day)} of each month until {formatMonth(lastMonth)}.
             </p>
           )
-        ) : (
-          <p className="text-[0.8125rem] text-ink-500">
-            Then choose your package from your dashboard and start with its first month. No second registration fee.
-          </p>
-        )}
+        ) : choice === null ? (
+          <p className="text-[0.8125rem] text-ink-500">Add a package from your dashboard whenever you&apos;re ready. No second registration fee.</p>
+        ) : null}
         {pkg && pkg.savings_return_kobo > 0 && (
           <p className="flex items-center gap-2 rounded-xl bg-accent-50 px-3 py-2 text-[0.8125rem] font-medium text-accent-700">
             <Gift className="size-4 shrink-0" /> Plus {naira(pkg.savings_return_kobo)} back after your final month
@@ -411,10 +458,10 @@ export function JoinWizard({
         <div className="min-w-0">
           <div className="flex items-center justify-between gap-3">
             <Link
-              href={pkg ? `/packages/${pkg.slug}` : "/join"}
+              href={initialPkg ? `/packages/${initialPkg.slug}` : "/"}
               className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-500 hover:text-ink-900"
             >
-              <ArrowLeft className="size-4" /> {pkg ? pkg.name : "Join us"}
+              <ArrowLeft className="size-4" /> {initialPkg ? initialPkg.name : "Home"}
             </Link>
             <p className="text-xs font-medium text-ink-400">
               {step < 4 ? `About ${plural(Math.max(1, Math.round(minutesLeft)), "minute")} left` : "Almost there"}
@@ -566,8 +613,8 @@ export function JoinWizard({
                     {exists && (
                       <p className="-mt-1 rounded-xl bg-tide-50 px-4 py-3 text-sm text-tide-700 sm:col-span-2">
                         You already have an account with us.{" "}
-                        <Link className="font-semibold underline" href={`/login?next=/join/${pkg?.slug ?? "register"}`}>
-                          {pkg ? `Log in to join ${pkg.name}` : "Log in to finish registering"}
+                        <Link className="font-semibold underline" href={`/login?next=/join${initialPkg ? `/${initialPkg.slug}` : ""}`}>
+                          {initialPkg ? `Log in to join ${initialPkg.name}` : "Log in to continue"}
                         </Link>
                       </p>
                     )}
@@ -776,12 +823,21 @@ export function JoinWizard({
                   </>
                 )}
 
-                {step === 3 && !pkg && <MembershipStep feeKobo={fee} packages={packages} />}
+                {step === 3 && (
+                  <PackagePicker
+                    packages={packages}
+                    value={choice}
+                    onChange={choose}
+                    allowRegisterOnly={allowRegisterOnly}
+                    feeKobo={fee}
+                    error={errors.package}
+                  />
+                )}
                 {step === 3 && pkg && (
-                  <>
+                  <div className="space-y-8 rounded-3xl border border-line bg-white p-5 sm:p-6">
                     <div>
                       <div className="flex items-baseline justify-between gap-3">
-                        <p className="text-sm font-semibold text-ink-800">Your contribution calendar</p>
+                        <p className="text-sm font-semibold text-ink-800">Your {pkg.name} calendar</p>
                         <p className="tnum text-xs text-ink-400">
                           {naira(pkg.monthly_amount_kobo * pkg.duration_months)} over {plural(pkg.duration_months, "month")}
                         </p>
@@ -840,29 +896,7 @@ export function JoinWizard({
                         </div>
                       </div>
                     )}
-
-                    <div>
-                      <p className="text-sm font-semibold text-ink-800">What&apos;s in your box</p>
-                      <ul className="mt-3 grid gap-x-8 gap-y-1.5 text-sm sm:grid-cols-2">
-                        {(showAllItems ? pkg.package_items : pkg.package_items.slice(0, 8)).map((it) => (
-                          <li key={it.id} className="flex items-end">
-                            <span className="text-ink-600">{it.name}</span>
-                            <span className="leader" />
-                            <span className="tnum font-semibold text-ink-800">{qtyLabel(it.quantity, it.unit)}</span>
-                          </li>
-                        ))}
-                      </ul>
-                      {pkg.package_items.length > 8 && (
-                        <button
-                          type="button"
-                          onClick={() => setShowAllItems((s) => !s)}
-                          className="mt-3 text-sm font-semibold text-forest-700 hover:text-forest-900"
-                        >
-                          {showAllItems ? "Show fewer" : `Show all ${pkg.package_items.length} items`}
-                        </button>
-                      )}
-                    </div>
-                  </>
+                  </div>
                 )}
                 {step === 3 && (
                   <ReviewStrip
@@ -966,14 +1000,14 @@ export function JoinWizard({
                       press Enter <CornerDownLeft className="size-3" />
                     </span>
                     <Button type="submit" size="lg" className="min-w-40">
-                      {step === 3 ? "Looks good" : "Continue"} <ArrowRight />
+                      {step === 3 ? (pkg ? `Continue with ${pkg.name}` : choice === null ? "Continue: register only" : "Continue") : "Continue"} <ArrowRight />
                     </Button>
                   </div>
                 </div>
               ) : (
                 <div className="space-y-3">
                   <Button type="submit" size="lg" block loading={submitting} className="h-14 text-base">
-                    <Lock /> Pay {naira(todayKobo)} {pkg && fee === 0 ? `and start ${pkg.name}` : "and open my account"}
+                    <Lock /> Pay {naira(todayKobo)} {pkg ? `and start ${pkg.name}` : "and open my account"}
                   </Button>
                   <div className="flex items-center justify-between gap-3">
                     <Button type="button" variant="ghost" size="sm" onClick={() => goTo(3)}>
@@ -1044,46 +1078,6 @@ function ReviewStrip({ rows, onEdit }: { rows: { label: string; value: string; s
         </div>
       ))}
     </div>
-  );
-}
-
-/** Registration only: what the fee gets you, and the packages to choose from later. */
-function MembershipStep({ feeKobo, packages }: { feeKobo: number; packages: PackagePreview[] }) {
-  return (
-    <>
-      <div className="rounded-2xl border border-line bg-cream p-5 sm:p-6">
-        <p className="text-sm font-semibold text-ink-800">What your {naira(feeKobo)} registration gets you</p>
-        <ul className="mt-3 space-y-2.5 text-sm text-ink-600">
-          {[
-            "Your Luxuriate account and customer ID, straight away",
-            "Your dashboard, with receipts for every payment",
-            "Any package, whenever you're ready, with no second registration fee",
-          ].map((t) => (
-            <li key={t} className="flex items-start gap-2.5">
-              <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-forest-600 text-cream">
-                <Check className="size-2.5" strokeWidth={3.5} />
-              </span>
-              {t}
-            </li>
-          ))}
-        </ul>
-      </div>
-      {packages.length > 0 && (
-        <div>
-          <p className="text-sm font-semibold text-ink-800">Packages you can choose from</p>
-          <p className="mt-0.5 text-[0.8125rem] text-ink-400">You&apos;ll pick one from your dashboard and start with its first month.</p>
-          <ul className="mt-3 grid gap-x-8 gap-y-1.5 text-sm sm:grid-cols-2">
-            {packages.map((p) => (
-              <li key={p.id} className="flex items-end">
-                <span className="text-ink-700">{p.name}</span>
-                <span className="leader" />
-                <span className="tnum font-semibold text-ink-800">{naira(p.monthly_amount_kobo)}/month</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </>
   );
 }
 

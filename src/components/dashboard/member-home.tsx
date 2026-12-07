@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, Download, Gift, PackageOpen } from "lucide-react";
+import { ArrowRight, BadgeCheck, Download, PackageOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { ArcsMotif } from "@/components/ui/logo";
 import { MemberWelcome, PayRegistrationButton } from "@/components/dashboard/member-actions";
-import { THEME_STYLES } from "@/lib/constants";
-import { contributionPeriod, formatDate, greeting, naira, plural } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { PackageCard } from "@/components/marketing/package-card";
+import { isFeatured } from "@/lib/packages";
+import { formatDate, greeting, naira } from "@/lib/format";
 import type { PackageWithItems } from "@/types/db";
 
 /**
@@ -114,42 +114,19 @@ export function MemberHome({
             <p className="mt-1 text-sm text-ink-500">We&apos;ll email you as soon as sign-ups open.</p>
           </div>
         ) : (
-          <ul className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {packages.map((p) => {
-              const theme = THEME_STYLES[p.theme] ?? THEME_STYLES.oat;
-              const today = Number(p.monthly_amount_kobo) + (registered ? 0 : feeKobo);
-              return (
-                <li key={p.id} className="flex flex-col overflow-hidden rounded-2xl border border-line bg-cream shadow-soft">
-                  <div className={cn("px-5 py-4", theme.card)}>
-                    <p className={cn("text-lg font-semibold", theme.dark ? "text-cream" : "text-ink-900")}>{p.name}</p>
-                    <p className={cn("tnum text-sm", theme.dark ? "text-forest-100/80" : "text-ink-500")}>
-                      {naira(p.monthly_amount_kobo)} a month · {contributionPeriod(p.start_month, p.duration_months)}
-                    </p>
-                  </div>
-                  <div className="flex flex-1 flex-col px-5 py-4 text-sm text-ink-600">
-                    <p>
-                      {plural(p.package_items.length, "item")}
-                      {p.tagline ? ` · ${p.tagline}` : ""}
-                    </p>
-                    {p.savings_return_kobo > 0 && (
-                      <p className="mt-2 flex items-center gap-1.5 font-medium text-clay-600">
-                        <Gift className="size-3.5" /> {naira(p.savings_return_kobo)} savings return
-                      </p>
-                    )}
-                    <div className="mt-auto flex items-center justify-between gap-3 pt-4">
-                      <span className="tnum text-xs text-ink-500">
-                        Today: <span className="font-semibold text-ink-900">{naira(today)}</span>
-                      </span>
-                      <Button asChild size="sm">
-                        <Link href={`/join/${p.slug}`}>
-                          Start {p.name} <ArrowRight />
-                        </Link>
-                      </Button>
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
+          <ul className="mt-6 grid items-stretch gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
+            {packages.map((p) => (
+              <li key={p.id} className="flex">
+                <PackageCard
+                  pkg={p}
+                  featured={isFeatured(p)}
+                  itemsShown={4}
+                  cta={registered ? `Start ${p.name}` : "Get started"}
+                  priceNote={`Today: ${naira(Number(p.monthly_amount_kobo) + (registered ? 0 : feeKobo))}${registered ? " (first month)" : " with registration"}`}
+                  className="w-full"
+                />
+              </li>
+            ))}
           </ul>
         )}
       </section>
