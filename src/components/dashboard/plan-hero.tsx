@@ -23,6 +23,7 @@ export function PlanHero({
   record,
   payParam,
   packageChoices = [],
+  registrationOnly = false,
 }: {
   name: string;
   enrollments: EnrollmentOverview[];
@@ -33,6 +34,8 @@ export function PlanHero({
   payParam: boolean;
   /** other open packages this plan may still move to (only before its first month) */
   packageChoices?: PackageChoice[];
+  /** the database can take the registration fee on its own (see lib/db-features) */
+  registrationOnly?: boolean;
 }) {
   const pct = percent(e.paid_kobo, e.total_kobo);
   const unpaid = installments.filter((i) => !i.paid_at);
@@ -42,7 +45,8 @@ export function PlanHero({
   const regKobo = Number(e.registration_fee_kobo);
   // Registered, but no month paid yet: the plan starts with the first contribution.
   const notStarted = e.status === "active" && e.paid_count === 0;
-  const activateKobo = Math.max(0, (regKobo > 0 ? regKobo : Number(e.monthly_amount_kobo)) - Number(e.credit_kobo));
+  const feeAlone = registrationOnly && regKobo > 0;
+  const activateKobo = Math.max(0, (feeAlone ? regKobo : regKobo + Number(e.monthly_amount_kobo)) - Number(e.credit_kobo));
 
   return (
     <section className="space-y-4">
@@ -76,9 +80,11 @@ export function PlanHero({
             </p>
             <p className="tnum mt-2 text-sm text-ink-300">
               {pending
-                ? regKobo > 0
+                ? feeAlone
                   ? "Registration fee · add your first month now or later"
-                  : "Your first month"
+                  : regKobo > 0
+                    ? `${naira(regKobo)} registration + first month`
+                    : "Your first month"
                 : notStarted
                   ? `Registered · your ${naira(e.total_kobo)} plan starts with your first month`
                   : `of ${naira(e.total_kobo)} goal · ${pct}%`}
@@ -92,6 +98,7 @@ export function PlanHero({
                 monthlyKobo={e.monthly_amount_kobo}
                 remainingMonths={unpaid.length}
                 registrationKobo={regKobo}
+                allowRegistrationOnly={registrationOnly}
                 creditKobo={e.credit_kobo}
                 nextMonths={nextMonths}
                 variant="leaf"

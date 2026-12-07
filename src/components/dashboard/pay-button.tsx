@@ -13,6 +13,7 @@ export function PayButton({
   monthlyKobo,
   remainingMonths,
   registrationKobo = 0,
+  allowRegistrationOnly = false,
   creditKobo = 0,
   defaultMonths = 1,
   nextMonths,
@@ -25,8 +26,10 @@ export function PayButton({
   enrollmentId: string;
   monthlyKobo: number;
   remainingMonths: number;
-  /** registration fee still owed; while it is, the customer may pay it on its own */
+  /** registration fee still owed */
   registrationKobo?: number;
+  /** let the customer pay that fee on its own (0 months) */
+  allowRegistrationOnly?: boolean;
   creditKobo?: number;
   defaultMonths?: number;
   nextMonths: string[];
@@ -36,7 +39,7 @@ export function PayButton({
   block?: boolean;
   autoOpen?: boolean;
 }) {
-  const minMonths = registrationKobo > 0 ? 0 : 1;
+  const minMonths = allowRegistrationOnly && registrationKobo > 0 ? 0 : 1;
   const [open, setOpen] = useState(Boolean(autoOpen));
   const [months, setMonths] = useState(Math.max(minMonths, Math.min(defaultMonths, remainingMonths)));
   const [pending, startTransition] = useTransition();
@@ -63,7 +66,7 @@ export function PayButton({
           <DialogHeader>
             <DialogTitle>{registrationKobo ? "Activate your account" : "Make a payment"}</DialogTitle>
             <DialogDescription>
-              {registrationKobo
+              {registrationKobo && minMonths === 0
                 ? "Pay the registration fee on its own and start your months later, or add your first month now."
                 : remainingMonths > 1
                   ? "Pay for the next month, or pay ahead for several at once."

@@ -227,6 +227,7 @@ src/
 
 ## Notes for developers
 
+- **Code can go live before its migration.** Registration only, Change package and the procurement filters need migration `20261206000100`. `src/lib/db-features.ts` checks whether the database has it and hides those options until it does, so pushing code first never breaks checkout. Public pages pick the change up within an hour or on the next deploy.
 - **Money is in kobo** (`bigint`) everywhere in the database. `naira()` in `src/lib/format.ts` formats it.
 - **Time zone:** due dates, "today" and reports use `Africa/Lagos`.
 - **Cache Components:** public pages are prerendered and tagged (`packages`, `settings`, `collection-points`); admin edits refresh them with `updateTag`. Private pages read the session inside `<Suspense>` and stream.

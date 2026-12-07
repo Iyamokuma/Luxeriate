@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardOverview, Greeting } from "@/components/dashboard/overview";
 import type { PackageChoice } from "@/components/dashboard/change-package";
 import { getSession, isStaff, type Session } from "@/lib/auth";
+import { registrationOnlyReady } from "@/lib/db-features";
 import { getEnrollmentDetail, getMyEnrollments, pickEnrollment } from "@/lib/data/customer";
 import { firstName } from "@/lib/format";
 import { firstParam } from "@/lib/utils";
@@ -57,8 +58,11 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/dashboard"
     );
   }
 
-  // A plan with no months paid can still move to another package in its cycle.
-  const canChange = (e.status === "pending_payment" || e.status === "active") && e.paid_count === 0 && Number(e.credit_kobo) === 0;
+  // A plan with no months paid can still move to another package in its cycle
+  // (once the database supports it: see lib/db-features).
+  const regOnlyReady = await registrationOnlyReady();
+  const canChange =
+    regOnlyReady && (e.status === "pending_payment" || e.status === "active") && e.paid_count === 0 && Number(e.credit_kobo) === 0;
   const [{ installments, events, payments, items }, packageChoices] = await Promise.all([
     getEnrollmentDetail(session, e.id, e.package_id),
     canChange ? getPackageChoices(session, e, enrollments) : Promise.resolve([] as PackageChoice[]),
@@ -76,6 +80,7 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/dashboard"
       profile={session.profile}
       payParam={firstParam(sp.pay) === "1"}
       packageChoices={packageChoices}
+      registrationOnly={regOnlyReady}
     />
   );
 }

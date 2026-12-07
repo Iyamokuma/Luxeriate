@@ -12,6 +12,7 @@ import { ListSkeleton } from "@/components/admin/skeletons";
 import { SegmentFilter, YearSwitcher } from "@/components/admin/url-controls";
 import { can, requireStaff } from "@/lib/auth";
 import { getCycleYears } from "@/lib/data/admin";
+import { registrationOnlyReady } from "@/lib/db-features";
 import { number, quantity } from "@/lib/format";
 import { procurementScope } from "@/lib/procurement";
 import { qtyLabel } from "@/lib/quantity";
@@ -32,11 +33,12 @@ async function ProcurementContent({ searchParams }: { searchParams: PageProps<"/
   const sp = await searchParams;
   const session = await requireStaff("procurement.view");
   const db = session.supabase;
-  const { years, year } = await getCycleYears(session, firstParam(sp.year));
-  const scope = procurementScope(firstParam(sp.scope));
+  const [{ years, year }, filtersReady] = await Promise.all([getCycleYears(session, firstParam(sp.year)), registrationOnlyReady()]);
+  // The package and "paid at least one month" filters need migration 20261206000100.
+  const scope = procurementScope(filtersReady ? firstParam(sp.scope) : firstParam(sp.scope) === "completed" ? "completed" : "all");
   const { data: pkgData } = await db.from("packages").select("id, name").eq("cycle_year", year).order("sort_order");
   const packages = (pkgData ?? []) as { id: string; name: string }[];
-  const selected = packages.find((p) => p.id === firstParam(sp.package)) ?? null;
+  const selected = filtersReady ? (packages.find((p) => p.id === firstParam(sp.package)) ?? null) : null;
 
   let countQuery = db
     .from("enrollment_overview")
@@ -47,12 +49,12 @@ async function ProcurementContent({ searchParams }: { searchParams: PageProps<"/
   if (selected) countQuery = countQuery.eq("package_id", selected.id);
 
   const [{ data }, { count: customers }] = await Promise.all([
-    db.rpc("procurement_totals", {
-      p_cycle_year: year,
-      p_statuses: scope.statuses,
-      p_package_id: selected?.id ?? null,
-      p_min_paid_months: scope.minPaid,
-    }),
+    db.rpc(
+      "procurement_totals",
+      filtersReady
+        ? { p_cycle_year: year, p_statuses: scope.statuses, p_package_id: selected?.id ?? null, p_min_paid_months: scope.minPaid }
+        : { p_cycle_year: year, p_statuses: scope.statuses },
+    ),
     countQuery,
   ]);
   const rows = (data ?? []) as ProcurementRow[];
@@ -85,7 +87,7 @@ async function ProcurementContent({ searchParams }: { searchParams: PageProps<"/
         }
       />
 
-      {packages.length > 0 && (
+      {filtersReady && packages.length > 0 && (
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-400">Package</p>
           <SegmentFilter param="package" options={[{ value: "", label: "All packages" }, ...packages.map((p) => ({ value: p.id, label: p.name }))]} />
@@ -97,7 +99,7 @@ async function ProcurementContent({ searchParams }: { searchParams: PageProps<"/
           param="scope"
           options={[
             { value: "", label: "Everyone on a plan" },
-            { value: "paid", label: "Paid at least one month" },
+            ...(filtersReady ? [{ value: "paid", label: "Paid at least one month" }] : []),
             { value: "completed", label: "Completed only" },
           ]}
         />

@@ -73,7 +73,16 @@ function ordinal(n: number) {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
-export function PackageBrowser({ packages, hubs }: { packages: PackageWithItems[]; hubs: number }) {
+export function PackageBrowser({
+  packages,
+  hubs,
+  registrationOnly = false,
+}: {
+  packages: PackageWithItems[];
+  hubs: number;
+  /** the registration fee can be paid on its own (see lib/db-features) */
+  registrationOnly?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [slug, setSlug] = useState<string | undefined>(undefined);
   const listRef = useRef<HTMLDivElement>(null);
@@ -203,14 +212,24 @@ export function PackageBrowser({ packages, hubs }: { packages: PackageWithItems[
           </div>
 
           {/* ── the selected package ── */}
-          {pkg && <PackagePanel key={pkg.slug} pkg={pkg} hubs={hubs} onClose={() => onOpenChange(false)} />}
+          {pkg && <PackagePanel key={pkg.slug} pkg={pkg} hubs={hubs} registrationOnly={registrationOnly} onClose={() => onOpenChange(false)} />}
         </D.Content>
       </D.Portal>
     </D.Root>
   );
 }
 
-function PackagePanel({ pkg, hubs, onClose }: { pkg: PackageWithItems; hubs: number; onClose: () => void }) {
+function PackagePanel({
+  pkg,
+  hubs,
+  registrationOnly,
+  onClose,
+}: {
+  pkg: PackageWithItems;
+  hubs: number;
+  registrationOnly: boolean;
+  onClose: () => void;
+}) {
   const theme = THEME_STYLES[pkg.theme] ?? THEME_STYLES.oat;
   const n = pkg.duration_months;
   const monthly = pkg.monthly_amount_kobo;
@@ -228,7 +247,7 @@ function PackagePanel({ pkg, hubs, onClose }: { pkg: PackageWithItems; hubs: num
   const nextMonth = addMonths(pkg.start_month, firstMonths);
   const closed = !pkg.is_open || elapsed > n;
   // the registration fee can be paid on its own, with the months paid later from the dashboard
-  const regOnly = fee > 0 && remaining > 0;
+  const regOnly = registrationOnly && fee > 0 && remaining > 0;
   const dueNowLabel =
     firstMonths === 1 ? (
       <>your first month ({formatMonth(pkg.start_month)}, {naira(monthly)})</>

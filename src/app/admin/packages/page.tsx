@@ -12,6 +12,7 @@ import { YearSwitcher } from "@/components/admin/url-controls";
 import { DuplicateCycleButton, OpenToggle } from "@/components/admin/package-controls";
 import { can, requireStaff } from "@/lib/auth";
 import { getCycleYears } from "@/lib/data/admin";
+import { registrationOnlyReady } from "@/lib/db-features";
 import { THEME_STYLES } from "@/lib/constants";
 import { contributionPeriod, naira } from "@/lib/format";
 import { ordinal } from "@/lib/onboarding";
@@ -34,10 +35,11 @@ async function PackagesContent({ searchParams }: { searchParams: PageProps<"/adm
   const session = await requireStaff("packages.manage");
   const db = session.supabase;
   const { years, year } = await getCycleYears(session, firstParam(sp.year));
-  const [{ data }, { data: overview }] = await Promise.all([
+  const [{ data }, { data: overview }, filtersReady] = await Promise.all([
     db.from("packages").select("*, package_items(*)").eq("cycle_year", year).order("sort_order"),
     // counted in the database, so the numbers stay right however many customers there are
     db.rpc("admin_overview", { p_cycle_year: year }),
+    registrationOnlyReady(),
   ]);
   const packages = (data ?? []) as PackageWithItems[];
   const tally = new Map<string, { total: number; active: number }>();
@@ -46,7 +48,8 @@ async function PackagesContent({ searchParams }: { searchParams: PageProps<"/adm
   }
   const latest = Math.max(...years);
   const canSeeCustomers = can(session.profile, "customers.view");
-  const canSeeProcurement = can(session.profile, "procurement.view");
+  // a buying list for one package needs migration 20261206000100
+  const canSeeProcurement = filtersReady && can(session.profile, "procurement.view");
 
   return (
     <div className="space-y-6">

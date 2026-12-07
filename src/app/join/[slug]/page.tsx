@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getCatalog, getCollectionPoints, getPackageBySlug } from "@/lib/data/catalog";
 import { getSession, isStaff } from "@/lib/auth";
+import { registrationOnlyReady } from "@/lib/db-features";
 import { lagosToday } from "@/lib/format";
 import { JoinWizard } from "./wizard";
 
@@ -27,7 +28,12 @@ export default function JoinPage({ params }: PageProps<"/join/[slug]">) {
 
 async function JoinContent({ params }: { params: PageProps<"/join/[slug]">["params"] }) {
   const { slug } = await params;
-  const [pkg, points, session] = await Promise.all([getPackageBySlug(slug), getCollectionPoints(), getSession("customer")]);
+  const [pkg, points, session, regOnlyReady] = await Promise.all([
+    getPackageBySlug(slug),
+    getCollectionPoints(),
+    getSession("customer"),
+    registrationOnlyReady(),
+  ]);
   if (!pkg) notFound();
 
   if (!pkg.is_open) {
@@ -76,6 +82,7 @@ async function JoinContent({ params }: { params: PageProps<"/join/[slug]">["para
       points={points}
       catchUpMonths={catchUp}
       dueNowMonths={dueNow}
+      allowRegistrationOnly={regOnlyReady}
       account={
         p
           ? {

@@ -8,6 +8,7 @@ import { PantryStage } from "@/components/three/pantry-stage";
 import { FOOD } from "@/lib/food-photos";
 import { THEME_STYLES } from "@/lib/constants";
 import { getCatalog, getCollectionPoints, getPublicSettings } from "@/lib/data/catalog";
+import { registrationOnlyReadyForSite } from "@/lib/db-features";
 import { monthName, naira, nairaShort, whatsappLink } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { PackageWithItems } from "@/types/db";
@@ -69,7 +70,12 @@ function addMonths(iso: string, n: number) {
 }
 
 export default async function HomePage() {
-  const [{ year, packages }, points, settings] = await Promise.all([getCatalog(), getCollectionPoints(), getPublicSettings()]);
+  const [{ year, packages }, points, settings, regOnly] = await Promise.all([
+    getCatalog(),
+    getCollectionPoints(),
+    getPublicSettings(),
+    registrationOnlyReadyForSite(),
+  ]);
   // "Port Harcourt or Benin City"
   const hubNames = points.map((p) => p.name).join(points.length > 2 ? ", " : " or ");
   const cheapest = packages.reduce((m, p) => Math.min(m, p.monthly_amount_kobo), Infinity);
@@ -327,7 +333,7 @@ export default async function HomePage() {
             }
             aside="No WhatsApp screenshots or handwritten lists. The website keeps the record, Paystack handles the money, and you can see exactly where you stand at any time."
           />
-          {featured && <YearStrip pkg={featured} fee={fee} />}
+          {featured && <YearStrip pkg={featured} fee={fee} regOnly={regOnly} />}
         </div>
       </section>
 
@@ -464,7 +470,9 @@ export default async function HomePage() {
               },
               {
                 q: "What does the registration fee cover?",
-                a: `It's a one-time ${naira(fee)} fee that opens your account and issues your customer ID. Pay it on its own and start your monthly contributions later from your dashboard, or pay it together with your first month. It's recorded separately from your contributions, so your balance always shows exactly what's going towards your package.`,
+                a: regOnly
+                  ? `It's a one-time ${naira(fee)} fee that opens your account and issues your customer ID. Pay it on its own and start your monthly contributions later from your dashboard, or pay it together with your first month. It's recorded separately from your contributions, so your balance always shows exactly what's going towards your package.`
+                  : `It's a one-time ${naira(fee)} fee paid together with your first month. It's recorded separately from your contributions, so your balance always shows exactly what's going towards your package.`,
               },
               {
                 q: "Can I pay for more than one month at once?",
@@ -511,11 +519,12 @@ export default async function HomePage() {
           <div className="relative p-8 sm:p-14 lg:p-16">
             <SectionLabel dark index="08" label={`${cycle} cycle`} />
             <h2 className="mt-5 max-w-lg text-[clamp(2.25rem,4.4vw,3.5rem)] font-bold leading-[1.02] tracking-[-0.045em] text-[#f7f1e5]">
-              Start with {naira(fee)} today.
+              {regOnly ? <>Start with {naira(fee)} today.</> : <>Start with {naira(fee)} and your first month.</>}
             </h2>
             <p className="mt-5 max-w-md text-[1.0625rem] leading-[1.7] text-ink-300">
-              Opening your account takes about three minutes on your phone. Your customer ID arrives by email as soon as your registration is
-              confirmed. Pay your first month then, or later from your dashboard.
+              {regOnly
+                ? "Opening your account takes about three minutes on your phone. Your customer ID arrives by email as soon as your registration is confirmed. Pay your first month then, or later from your dashboard."
+                : "Opening your account takes about three minutes on your phone. Your customer ID arrives by email as soon as your first payment is confirmed."}
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-x-7 gap-y-4">
               <PackagesButton variant="light" className="h-[3.25rem] rounded-xl px-6 text-ink-950">
@@ -599,12 +608,21 @@ function SectionHead({
 }
 
 /** A real package's year, laid out month by month with the four steps above it. */
-function YearStrip({ pkg, fee }: { pkg: PackageWithItems; fee: number }) {
+function YearStrip({ pkg, fee, regOnly }: { pkg: PackageWithItems; fee: number; regOnly: boolean }) {
+  const feeNote = regOnly
+    ? `Month 1 shown with the ${naira(fee)} registration fee, which can also be paid on its own first`
+    : `Month 1 includes the ${naira(fee)} registration fee`;
   const n = pkg.duration_months;
   const monthsList = Array.from({ length: n }, (_, i) => addMonths(pkg.start_month, i));
   const steps = [
     { n: "01", t: "Choose", d: "Compare the packages and see every item and quantity before you commit." },
-    { n: "02", t: "Register", d: `A short form, then ${naira(fee)} on Paystack, on its own or with your first month. Your customer ID arrives by email.` },
+    {
+      n: "02",
+      t: "Register",
+      d: regOnly
+        ? `A short form, then ${naira(fee)} on Paystack, on its own or with your first month. Your customer ID arrives by email.`
+        : `A short form, then ${naira(fee)} plus your first month together on Paystack. Your customer ID arrives by email.`,
+    },
     { n: "03", t: "Pay monthly", d: "An email reminder three days before each due date. Pay ahead whenever you like; every payment is receipted." },
     { n: "04", t: "Collect", d: "After your last payment we buy and pack your foodstuff, keep you posted, and you collect at your chosen hub." },
   ];
@@ -675,8 +693,7 @@ function YearStrip({ pkg, fee }: { pkg: PackageWithItems; fee: number }) {
           </div>
         </div>
         <p className="mt-4 text-right font-mono text-[0.6875rem] text-ink-400">
-          Month 1 shown with the {naira(fee)} registration fee (it can also be paid on its own first) · contributions total{" "}
-          {naira(pkg.monthly_amount_kobo * n)}
+          {feeNote} · contributions total {naira(pkg.monthly_amount_kobo * n)}
         </p>
       </div>
 
@@ -703,7 +720,7 @@ function YearStrip({ pkg, fee }: { pkg: PackageWithItems; fee: number }) {
             </div>
           ))}
         </div>
-        <p className="mt-3 font-mono text-[0.6875rem] text-ink-400">Month 1 shown with the {naira(fee)} registration fee, which can also be paid on its own first.</p>
+        <p className="mt-3 font-mono text-[0.6875rem] text-ink-400">{feeNote}.</p>
       </div>
     </div>
   );

@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/admin/page-header";
 import { Pagination, SearchBox, SegmentFilter, SelectFilter, YearSwitcher } from "@/components/admin/url-controls";
 import { can, requireStaff } from "@/lib/auth";
 import { getCycleYears } from "@/lib/data/admin";
+import { registrationOnlyReady } from "@/lib/db-features";
 import { ENROLLMENT_LABEL, PAGE_SIZE } from "@/lib/constants";
 import { contributionPeriod, formatDate, naira, percent } from "@/lib/format";
 import { escapeFilter, firstParam } from "@/lib/utils";
@@ -77,10 +78,11 @@ async function CustomersContent({ searchParams }: { searchParams: PageProps<"/ad
     "id" | "name" | "monthly_amount_kobo" | "registration_fee_kobo" | "savings_return_kobo" | "start_month" | "duration_months" | "is_open"
   >[];
   const statusKeys = ["", "active", "registered", "late", "pending_payment", "completed", "cancelled"] as const;
-  const [statusCounts, packageCounts, allPackagesCount] = await Promise.all([
+  const [statusCounts, packageCounts, allPackagesCount, filtersReady] = await Promise.all([
     Promise.all(statusKeys.map((s) => countFor(s, pkg))),
     Promise.all(packageList.map((p) => countFor(status, p.id))),
     countFor(status, ""),
+    registrationOnlyReady(),
   ]);
   const rows = (data ?? []) as EnrollmentOverview[];
   const [all, active, registered, late, pending, completed, cancelled] = statusCounts.map((c) => c.count ?? 0);
@@ -134,7 +136,7 @@ async function CustomersContent({ searchParams }: { searchParams: PageProps<"/ad
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {can(session.profile, "procurement.view") && (
+            {filtersReady && can(session.profile, "procurement.view") && (
               <Button asChild variant="secondary" size="sm">
                 <Link href={`/admin/procurement?year=${year}&package=${selected.id}`}>
                   <ShoppingCart /> Buying list

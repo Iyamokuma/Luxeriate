@@ -9,12 +9,23 @@ import { cn } from "@/lib/utils";
 import type { CollectionPoint, PackageWithItems } from "@/types/db";
 import { ArcsMotif } from "@/components/ui/logo";
 
-export function PackageDetail({ pkg, catalog, points }: { pkg: PackageWithItems; catalog: PackageWithItems[]; points: CollectionPoint[] }) {
+export function PackageDetail({
+  pkg,
+  catalog,
+  points,
+  registrationOnly = false,
+}: {
+  pkg: PackageWithItems;
+  catalog: PackageWithItems[];
+  points: CollectionPoint[];
+  /** the registration fee can be paid on its own (see lib/db-features) */
+  registrationOnly?: boolean;
+}) {
   const theme = THEME_STYLES[pkg.theme] ?? THEME_STYLES.oat;
   const total = pkg.monthly_amount_kobo * pkg.duration_months;
   const firstPayment = pkg.monthly_amount_kobo + pkg.registration_fee_kobo;
   // Customers may pay the registration fee alone and start their months later.
-  const regOnly = pkg.registration_fee_kobo > 0;
+  const regOnly = registrationOnly && pkg.registration_fee_kobo > 0;
   const fromToday = regOnly ? pkg.registration_fee_kobo : firstPayment;
   const months = Array.from({ length: pkg.duration_months }, (_, i) => {
     const d = new Date(pkg.start_month + "T12:00:00Z");
@@ -153,7 +164,9 @@ export function PackageDetail({ pkg, catalog, points }: { pkg: PackageWithItems;
             <p className="mt-4 text-sm text-ink-500">
               {regOnly
                 ? `Start with just the ${naira(pkg.registration_fee_kobo)} registration fee, or pay your ${monthName(pkg.start_month, "long")} contribution with it.`
-                : `Your first payment covers the ${monthName(pkg.start_month, "long")} contribution.`}{" "}
+                : pkg.registration_fee_kobo > 0
+                  ? `Your first payment covers the registration fee and the ${monthName(pkg.start_month, "long")} contribution.`
+                  : `Your first payment covers the ${monthName(pkg.start_month, "long")} contribution.`}{" "}
               After that, we remind you by email before every due date.
             </p>
           </section>
@@ -194,7 +207,9 @@ export function PackageDetail({ pkg, catalog, points }: { pkg: PackageWithItems;
                 <p className="tnum text-xs text-forest-700/80">
                   {regOnly
                     ? `Registration only, or ${naira(firstPayment)} with your first month`
-                    : `${naira(pkg.monthly_amount_kobo)} first month`}
+                    : pkg.registration_fee_kobo > 0
+                      ? `${naira(pkg.registration_fee_kobo)} registration + ${naira(pkg.monthly_amount_kobo)} first month`
+                      : `${naira(pkg.monthly_amount_kobo)} first month`}
                 </p>
               </div>
               {pkg.is_open ? (

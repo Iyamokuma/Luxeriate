@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PackageDetail } from "@/components/marketing/package-detail";
 import { getCatalog, getCollectionPoints, getPackageBySlug } from "@/lib/data/catalog";
+import { registrationOnlyReadyForSite } from "@/lib/db-features";
 import { naira } from "@/lib/format";
 
 export async function generateStaticParams() {
@@ -31,10 +32,15 @@ export default function PackagePage({ params }: PageProps<"/packages/[slug]">) {
 
 async function PackageContent({ params }: { params: PageProps<"/packages/[slug]">["params"] }) {
   const { slug } = await params;
-  const [pkg, catalog, points] = await Promise.all([getPackageBySlug(slug), getCatalog(), getCollectionPoints()]);
+  const [pkg, catalog, points, registrationOnly] = await Promise.all([
+    getPackageBySlug(slug),
+    getCatalog(),
+    getCollectionPoints(),
+    registrationOnlyReadyForSite(),
+  ]);
   if (!pkg) notFound();
 
-  return <PackageDetail pkg={pkg} catalog={catalog.packages} points={points} />;
+  return <PackageDetail pkg={pkg} catalog={catalog.packages} points={points} registrationOnly={registrationOnly} />;
 }
 
 function PackageSkeleton() {

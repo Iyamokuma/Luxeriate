@@ -68,6 +68,7 @@ export function JoinWizard({
   account,
   catchUpMonths,
   dueNowMonths = catchUpMonths,
+  allowRegistrationOnly = false,
 }: {
   pkg: PackageWithItems;
   points: CollectionPoint[];
@@ -75,6 +76,8 @@ export function JoinWizard({
   catchUpMonths: number;
   /** months already due today (0 before the cycle starts) */
   dueNowMonths?: number;
+  /** the database can take the registration fee on its own (see lib/db-features) */
+  allowRegistrationOnly?: boolean;
 }) {
   const draftKey = `lux:join:${pkg.slug}`;
   const [values, setValues] = useState<Values>(() => ({
@@ -123,7 +126,7 @@ export function JoinWizard({
   );
   const point = points.find((p) => p.id === values.collection_point_id);
   // 0 = the registration fee on its own (the months are paid later from the dashboard)
-  const payOptions = [...(pkg.registration_fee_kobo > 0 ? [0] : []), 1, ...(catchUpMonths > 1 ? [catchUpMonths] : [])];
+  const payOptions = [...(allowRegistrationOnly && pkg.registration_fee_kobo > 0 ? [0] : []), 1, ...(catchUpMonths > 1 ? [catchUpMonths] : [])];
   const todayKobo = pkg.registration_fee_kobo + pkg.monthly_amount_kobo * months;
   const remaining = pkg.duration_months - months;
   const schedule = useMemo(

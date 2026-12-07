@@ -5,6 +5,7 @@ import { CHANNEL_LABEL, ENROLLMENT_LABEL, INSTALLMENT_LABEL, type Permission } f
 import { formatMonth } from "@/lib/format";
 import { ReportDocument } from "@/lib/pdf/report";
 import { procurementScope } from "@/lib/procurement";
+import { registrationOnlyReady } from "@/lib/db-features";
 import { buildWorkbook, fileResponse } from "@/lib/xlsx";
 import { escapeFilter } from "@/lib/utils";
 import type { EnrollmentOverview, InstallmentOverview, MonthlyCollection, PaymentOverview, ProcurementRow } from "@/types/db";
@@ -172,10 +173,17 @@ export async function GET(request: NextRequest) {
   }
 
   if (type === "procurement") {
-    const scope = procurementScope(sp.get("scope"));
-    const packageId = /^[0-9a-f-]{36}$/i.test(sp.get("package") ?? "") ? sp.get("package")! : null;
+    // the package and "paid" filters need migration 20261206000100
+    const filtersReady = await registrationOnlyReady();
+    const scope = procurementScope(filtersReady ? sp.get("scope") : sp.get("scope") === "completed" ? "completed" : "all");
+    const packageId = filtersReady && /^[0-9a-f-]{36}$/i.test(sp.get("package") ?? "") ? sp.get("package")! : null;
     const [{ data }, { data: pkg }] = await Promise.all([
-      db.rpc("procurement_totals", { p_cycle_year: year, p_statuses: scope.statuses, p_package_id: packageId, p_min_paid_months: scope.minPaid }),
+      db.rpc(
+        "procurement_totals",
+        filtersReady
+          ? { p_cycle_year: year, p_statuses: scope.statuses, p_package_id: packageId, p_min_paid_months: scope.minPaid }
+          : { p_cycle_year: year, p_statuses: scope.statuses },
+      ),
       packageId ? db.from("packages").select("name, slug").eq("id", packageId).maybeSingle() : Promise.resolve({ data: null }),
     ]);
     const rows = (data ?? []) as ProcurementRow[];
