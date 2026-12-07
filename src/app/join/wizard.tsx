@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import {
   ArrowLeft,
   ArrowRight,
+  CalendarDays,
   Check,
   ChevronDown,
   CircleCheck,
@@ -19,18 +20,19 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Field, Input, NativeSelect } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { PasswordInput } from "@/app/(auth)/auth-form";
 import { AccountCard } from "@/components/onboarding/account-card";
 import { useCheckout } from "@/components/payments/checkout";
 import { STATES, lgasFor } from "@/lib/data/nigeria";
-import { firstName, formatMonth, naira, plural } from "@/lib/format";
+import { contributionPeriod, firstName, formatMonth, naira, plural } from "@/lib/format";
 import { buildSchedule, ordinal, prettyPhone, samePhone, suggestEmail } from "@/lib/onboarding";
 import { accountSchema, detailsSchema, fieldErrors } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import type { CollectionPoint, PackageWithItems } from "@/types/db";
-import { PackagePicker } from "@/components/join/package-picker";
+import { PackagePicker, PackageQuestion } from "@/components/join/package-picker";
 import { checkReferral, registerAndPay, registerMember } from "./actions";
 
 type Values = {
@@ -102,11 +104,21 @@ export function JoinWizard({
   const fee = registrationFeeKobo;
   const registered = fee === 0;
   // a package id, null for "register only", undefined until they choose
+  const noPackages = packages.length === 0;
   const [choice, setChoice] = useState<string | null | undefined>(
-    initialPackageId && packages.some((p) => p.id === initialPackageId) ? initialPackageId : undefined,
+    initialPackageId && packages.some((p) => p.id === initialPackageId) ? initialPackageId : noPackages && allowRegisterOnly ? null : undefined,
   );
   const pkg = (choice && packages.find((p) => p.id === choice)) || null;
   const initialPkg = packages.find((p) => p.id === initialPackageId) ?? null;
+  // The package step opens with a question: join a package now, or not yet.
+  // "yes" shows the cards; "no" registers only. Asked only when a package is
+  // optional (someone not yet registered, on a database that supports it).
+  const [answer, setAnswer] = useState<"yes" | "no" | null>(
+    noPackages && allowRegisterOnly ? "no" : initialPkg || !allowRegisterOnly ? "yes" : null,
+  );
+  const [askDismissed, setAskDismissed] = useState(false);
+  const [showCalendar, setShowCalendar] = useState(false);
+  const smallestMonthly = packages.reduce((m, p) => Math.min(m, Number(p.monthly_amount_kobo)), Number.POSITIVE_INFINITY);
   // Joining after the cycle started: the months already due can be paid now.
   const elapsed = pkg ? monthsElapsed(pkg.start_month, today) : 0;
   const catchUpMonths = pkg ? Math.max(1, Math.min(pkg.duration_months, elapsed)) : 1;
@@ -189,6 +201,7 @@ export function JoinWizard({
       // the package they had picked, unless they arrived from a package's page
       if (draft.v === 3 && !initialPackageId && (draft.choice === null ? allowRegisterOnly : packages.some((p) => p.id === draft.choice))) {
         setChoice(draft.choice);
+        setAnswer(draft.choice === null ? "no" : "yes");
       }
       if ((draft.v === 2 || draft.v === 3) && draft.step && draft.step > 0) {
         const s = Math.min(draft.step, 3);
@@ -215,6 +228,20 @@ export function JoinWizard({
     setChoice(next);
     setMonths(1);
     setErrors((er) => ({ ...er, package: "" }));
+  };
+
+  // "Join a package": straight to the cards
+  const wantPackage = () => {
+    setAnswer("yes");
+    if (choice === null) setChoice(undefined);
+    setAskDismissed(true);
+  };
+  // "Not yet": register only, straight to the last step
+  const skipPackage = () => {
+    choose(null);
+    setAnswer("no");
+    setAskDismissed(true);
+    goTo(4);
   };
 
   // A referral code from a shared link (?ref=CODE), remembered across the site.
@@ -285,7 +312,12 @@ export function JoinWizard({
     if (s === 3) {
       const missing = choice === undefined || (choice === null && !allowRegisterOnly);
       if (!missing) return true;
-      setErrors({ package: allowRegisterOnly ? "Choose a package, or register only for now." : "Choose the package you'd like to start." });
+      // they haven't answered yet: ask again
+      if (allowRegisterOnly && answer === null) {
+        setAskDismissed(false);
+        return false;
+      }
+      setErrors({ package: "Choose a package to continue." });
       document.getElementById("package")?.focus();
       return false;
     }
@@ -380,14 +412,22 @@ export function JoinWizard({
     registered
       ? {
           title: "Choose your package.",
-          sub: "You're already registered, so there's no registration fee. Your package starts with its first month.",
+          sub: "You're already registered, so there's no registration fee. Compare the packages, then choose the one you want.",
         }
-      : {
-          title: "Add a package.",
-          sub: allowRegisterOnly
-            ? `Every account starts with the one-time ${naira(fee)} registration. Add a package to start saving today, or register only and choose one from your dashboard later.`
-            : `Every account starts with the one-time ${naira(fee)} registration, paid together with your package's first month.`,
-        },
+      : !allowRegisterOnly || answer === "yes"
+        ? {
+            title: "Choose your package.",
+            sub: `Compare the packages, then choose the one that suits your home. Your ${naira(fee)} registration and the first month are paid together.`,
+          }
+        : answer === "no"
+          ? {
+              title: "Registering without a package.",
+              sub: `You'll pay the one-time ${naira(fee)} registration today and can add a package from your dashboard whenever you're ready.`,
+            }
+          : {
+              title: "Would you like to add a package?",
+              sub: "Registration opens your account. A package is how you start saving towards your foodstuff.",
+            },
     {
       title: account ? "Last step: confirm and pay." : "Last step: lock it in.",
       sub: account
@@ -453,6 +493,27 @@ export function JoinWizard({
   return (
     <div ref={topRef} className="mx-auto max-w-6xl scroll-mt-4 px-4 pb-10 pt-6 sm:px-6 sm:pt-10">
       {dialog}
+      <Dialog open={step === 3 && allowRegisterOnly && answer === null && !askDismissed} onOpenChange={(o) => !o && setAskDismissed(true)}>
+        <DialogContent
+          size="lg"
+          className="overflow-hidden p-0 [&>button:last-child]:text-ink-300 [&>button:last-child:hover]:bg-white/10 [&>button:last-child:hover]:text-cream"
+        >
+          <div className="relative overflow-hidden bg-night px-6 pb-7 pt-8 text-cream sm:px-8">
+            <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full bg-leaf-300/15 blur-3xl" />
+            <p className="relative font-mono text-[0.625rem] font-medium uppercase tracking-[0.18em] text-leaf-300">Almost there{first ? `, ${first}` : ""}</p>
+            <DialogTitle className="relative mt-3 text-[1.625rem] leading-tight tracking-[-0.03em] text-cream sm:text-[1.875rem]">
+              Would you like to add a package?
+            </DialogTitle>
+            <DialogDescription className="relative mt-2 max-w-md text-[0.9375rem] leading-relaxed text-ink-300">
+              Your one-time {naira(fee)} registration opens your account. Add a package to start saving today, or choose one later from your
+              dashboard.
+            </DialogDescription>
+          </div>
+          <div className="bg-paper p-5 sm:p-6">
+            <PackageQuestion feeKobo={fee} fromKobo={smallestMonthly} onYes={wantPackage} onNo={skipPackage} />
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-14">
         <div className="min-w-0">
@@ -510,35 +571,34 @@ export function JoinWizard({
             </p>
           </nav>
 
-          {/* Mobile: the account so far, tucked into one line */}
-          <div className="mt-5 lg:hidden">
+          {/* Mobile: the savings card filling in as they go, and the order one tap away */}
+          <div className="mt-5 space-y-3 lg:hidden">
+            <div className="mx-auto max-w-[21rem]">
+              <AccountCard
+                packageName={cardName}
+                year={pkg?.cycle_year ?? cycleYear}
+                holder={values.full_name}
+                readyMonth={lastMonth}
+                collectAt={point?.name}
+                sheen={step}
+                compact
+              />
+            </div>
             <button
               type="button"
               onClick={() => setSummaryOpen((o) => !o)}
               aria-expanded={summaryOpen}
-              className="flex w-full items-center gap-3 rounded-2xl bg-night px-4 py-3 text-left text-cream shadow-soft"
+              className="flex w-full items-center justify-between gap-3 rounded-2xl border border-line bg-cream px-4 py-3 text-left"
             >
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-leaf-300">
-                <Sparkles className="size-4" />
+              <span className="min-w-0 truncate text-sm text-ink-600">
+                Pay today <span className="tnum font-semibold text-ink-900">{naira(todayKobo)}</span>
+                {pkg ? ` · ${pkg.name}` : choice === null ? " · registration only" : ""}
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold">{values.full_name || (pkg ? `${pkg.name} savings account` : "Your Luxuriate account")}</span>
-                <span className="tnum block text-xs text-ink-300">Pay today {naira(todayKobo)}</span>
+              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-forest-700">
+                Your order <ChevronDown className={cn("size-3.5 transition-transform", summaryOpen && "rotate-180")} />
               </span>
-              <ChevronDown className={cn("size-4 text-ink-300 transition-transform", summaryOpen && "rotate-180")} />
             </button>
-            {summaryOpen && (
-              <div className="mt-3 animate-scale-in space-y-3">
-                <AccountCard
-                  packageName={cardName}
-                  year={pkg?.cycle_year ?? cycleYear}
-                  holder={values.full_name}
-                  readyMonth={lastMonth}
-                  collectAt={point?.name}
-                />
-                {receipt}
-              </div>
-            )}
+            {summaryOpen && <div className="animate-scale-in">{receipt}</div>}
           </div>
 
           <form
@@ -823,26 +883,62 @@ export function JoinWizard({
                   </>
                 )}
 
-                {step === 3 && (
+                {step === 3 && answer === null && allowRegisterOnly && (
+                  <PackageQuestion feeKobo={fee} fromKobo={smallestMonthly} onYes={wantPackage} onNo={skipPackage} />
+                )}
+                {step === 3 && answer === "no" && (
+                  <div className="flex flex-col gap-4 rounded-3xl border border-line bg-white p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+                    <div className="flex items-start gap-3.5">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-forest-50 text-forest-700">
+                        <Check className="size-5" strokeWidth={2.5} />
+                      </span>
+                      <div>
+                        <p className="font-semibold text-ink-900">Registration only · {naira(fee)}</p>
+                        <p className="mt-0.5 text-sm text-ink-500">Your account and customer ID open today. Add a package from your dashboard any time.</p>
+                      </div>
+                    </div>
+                    {!noPackages && (
+                      <Button type="button" variant="secondary" onClick={wantPackage} className="shrink-0">
+                        Add a package instead
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {step === 3 && answer === "yes" && (
                   <PackagePicker
                     packages={packages}
                     value={choice}
                     onChange={choose}
-                    allowRegisterOnly={allowRegisterOnly}
                     feeKobo={fee}
                     error={errors.package}
+                    onSkip={allowRegisterOnly ? skipPackage : undefined}
                   />
                 )}
-                {step === 3 && pkg && (
-                  <div className="space-y-8 rounded-3xl border border-line bg-white p-5 sm:p-6">
-                    <div>
-                      <div className="flex items-baseline justify-between gap-3">
-                        <p className="text-sm font-semibold text-ink-800">Your {pkg.name} calendar</p>
-                        <p className="tnum text-xs text-ink-400">
-                          {naira(pkg.monthly_amount_kobo * pkg.duration_months)} over {plural(pkg.duration_months, "month")}
+                {step === 3 && answer === "yes" && pkg && (
+                  <div className="overflow-hidden rounded-3xl border border-line bg-white">
+                    <div className="flex items-center justify-between gap-4 px-5 py-4">
+                      <div className="min-w-0">
+                        <p className="truncate text-[0.9375rem] font-semibold text-ink-900">
+                          {pkg.name} · {naira(pkg.monthly_amount_kobo)}/month
+                        </p>
+                        <p className="tnum mt-0.5 text-[0.8125rem] text-ink-500">
+                          {plural(pkg.duration_months, "payment")} · {contributionPeriod(pkg.start_month, pkg.duration_months)} ·{" "}
+                          {naira(pkg.monthly_amount_kobo * pkg.duration_months)} in all
                         </p>
                       </div>
-                      <ol className="mt-3 grid grid-cols-4 gap-1.5 sm:grid-cols-6">
+                      <button
+                        type="button"
+                        onClick={() => setShowCalendar((v) => !v)}
+                        aria-expanded={showCalendar}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-ink-700 transition hover:border-ink-300"
+                      >
+                        <CalendarDays className="size-3.5" /> Calendar
+                        <ChevronDown className={cn("size-3.5 transition-transform", showCalendar && "rotate-180")} />
+                      </button>
+                    </div>
+                    {showCalendar && (
+                      <div className="animate-fade-in border-t border-line px-5 py-4">
+                      <ol className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
                         {schedule.map((m) => (
                           <li
                             key={m.month}
@@ -860,13 +956,13 @@ export function JoinWizard({
                           </li>
                         ))}
                       </ol>
-                      <p className="mt-3 flex items-center gap-2 text-[0.8125rem] text-ink-500">
-                        <Mail className="size-3.5 shrink-0 text-ink-400" /> We&apos;ll email you a reminder a few days before each due date.
-                      </p>
-                    </div>
-
+                        <p className="mt-3 flex items-center gap-2 text-[0.8125rem] text-ink-500">
+                          <Mail className="size-3.5 shrink-0 text-ink-400" /> We&apos;ll email you a reminder a few days before each due date.
+                        </p>
+                      </div>
+                    )}
                     {payOptions.length > 1 && (
-                      <div>
+                      <div className="border-t border-line px-5 py-4">
                         <p className="text-sm font-semibold text-ink-800">How much would you like to pay today?</p>
                         <p className="mt-0.5 text-[0.8125rem] text-ink-400">
                           This cycle started in {formatMonth(pkg.start_month)}, so {catchUpMonths} months are already due.

@@ -126,9 +126,11 @@ export function percent(part: number, whole: number) {
   return Math.max(0, Math.min(100, Math.round((part / whole) * 100)));
 }
 
+/** "Jan – Dec 2027", or "Jul 2027 – Jun 2028" when it crosses a year. */
 export function contributionPeriod(startMonth: string, months: number) {
   const start = toDate(startMonth);
   const end = new Date(start);
   end.setMonth(end.getMonth() + months - 1);
-  return `${formatMonth(start, "short")} – ${formatMonth(end, "short")}`;
+  const sameYear = new Intl.DateTimeFormat("en-GB", { year: "numeric", timeZone: TZ }).format(start) === new Intl.DateTimeFormat("en-GB", { year: "numeric", timeZone: TZ }).format(end);
+  return sameYear ? `${monthName(start)} – ${formatMonth(end, "short")}` : `${formatMonth(start, "short")} – ${formatMonth(end, "short")}`;
 }
