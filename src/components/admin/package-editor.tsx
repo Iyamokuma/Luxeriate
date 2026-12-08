@@ -13,6 +13,7 @@ import { Field, Input, Textarea } from "@/components/ui/input";
 import { PackageCard } from "@/components/marketing/package-card";
 import { PACKAGE_THEMES, THEME_STYLES, type PackageTheme } from "@/lib/constants";
 import { formatDate, naira } from "@/lib/format";
+import { decemberRule, dueDateOf, hasDecemberWithNovember } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 import { deletePackage, savePackage } from "@/app/admin/actions/packages";
 import type { PackageWithItems } from "@/types/db";
@@ -46,10 +47,9 @@ function monthsInclusive(start: string, end: string) {
 }
 
 /** The due date in a given month, e.g. 28 Feb 2027 (capped at the month's last day). */
-function dueDate(ym: string, day: number) {
-  const [y, m] = ym.split("-").map(Number);
-  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return formatDate(`${ym}-${String(Math.min(Math.max(1, day || 28), last)).padStart(2, "0")}`);
+/** When a month's payment is due; December's is due with November's (see lib/schedule). */
+function dueDate(ym: string, day: number, index = 2) {
+  return formatDate(dueDateOf(`${ym}-01`, day, index));
 }
 
 export function PackageEditor({
@@ -286,9 +286,12 @@ export function PackageEditor({
                 {durationOk ? (
                   <>
                     <p>
-                      First payment due <span className="font-semibold text-ink-900">{dueDate(f.start_month, Number(f.due_day))}</span>, last payment due{" "}
+                      First payment due <span className="font-semibold text-ink-900">{dueDate(f.start_month, Number(f.due_day), 1)}</span>, last payment due{" "}
                       <span className="font-semibold text-ink-900">{dueDate(f.end_month, Number(f.due_day))}</span>.
                     </p>
+                    {hasDecemberWithNovember(`${f.start_month}-01`, Number(preview.duration_months)) && (
+                      <p>{decemberRule(Number(f.due_day))}</p>
+                    )}
                     <p>
                       Customers register for <span className="tnum font-semibold text-ink-900">{naira(preview.registration_fee_kobo)}</span>
                       {preview.registration_fee_kobo > 0 && (

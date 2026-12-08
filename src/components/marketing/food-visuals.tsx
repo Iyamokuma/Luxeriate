@@ -24,7 +24,7 @@ export function Photo({
   captionTop?: boolean;
 }) {
   return (
-    <figure className={cn("relative isolate overflow-hidden rounded-[1.75rem] bg-sand", className)}>
+    <figure className={cn("relative isolate overflow-hidden rounded-[1.75rem] bg-sand", className)} style={photo.bg ? { backgroundColor: photo.bg } : undefined}>
       <Image
         src={photo.src}
         alt={photo.alt}
@@ -90,18 +90,32 @@ export function HeroCollage({ packageName, year, monthlyKobo, readyMonth }: { pa
   );
 }
 
-/** An endless, slow strip of the staples that go into every box. */
+/**
+ * An endless, slow strip of Luxuriate's own photos. The set repeats inside
+ * each half so the loop never shows a gap on wide screens.
+ */
 export function PantryStrip() {
+  const tiles = [...PANTRY, ...PANTRY];
   const set = (hidden?: boolean) => (
     <ul aria-hidden={hidden || undefined} className="flex shrink-0 gap-4 pr-4">
-      {PANTRY.map((p, i) => (
-        <li key={p.label} className="group relative h-64 w-48 shrink-0 overflow-hidden rounded-[1.75rem] sm:h-80 sm:w-60">
-          <Image src={p.src} alt={hidden ? "" : p.alt} fill sizes="15rem" placeholder="blur" className="object-cover transition-transform duration-700 group-hover:scale-105" />
-          <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/65 to-transparent" />
-          <div className="absolute inset-x-4 bottom-4 flex items-end justify-between text-white">
-            <span className="text-lg font-bold tracking-[-0.02em]">{p.label}</span>
-            <span className="font-mono text-[0.625rem] text-white/70">{String(i + 1).padStart(2, "0")}</span>
-          </div>
+      {tiles.map((p, i) => (
+        <li
+          key={`${p.label}-${i}`}
+          aria-hidden={hidden || i >= PANTRY.length || undefined}
+          className="group relative size-60 shrink-0 overflow-hidden rounded-[1.75rem] sm:size-72"
+          style={p.bg ? { backgroundColor: p.bg } : undefined}
+        >
+          <Image
+            src={p.src}
+            alt={hidden || i >= PANTRY.length ? "" : p.alt}
+            fill
+            sizes="18rem"
+            placeholder="blur"
+            className="object-cover transition-transform duration-700 group-hover:scale-105"
+          />
+          <span className="absolute bottom-3 left-3 rounded-full bg-white/85 px-3 py-1 text-[0.75rem] font-semibold text-ink-900 shadow-[0_4px_14px_-6px_rgb(0_0_0/0.35)] backdrop-blur">
+            {p.label}
+          </span>
         </li>
       ))}
     </ul>
@@ -116,27 +130,18 @@ export function PantryStrip() {
   );
 }
 
-/** Who we are: the market, and the pot it ends up in. */
+/** Who we are: what a Luxuriate package looks like, in the business's own photos. */
 export function MarketBand() {
   return (
-    <div className="grid gap-4 lg:grid-cols-[1.65fr_1fr]">
-      <div className="group relative">
-        <Photo photo={FOOD.marketIbadan} sizes="(min-width: 1024px) 46rem, 100vw" className="h-[20rem] sm:h-[30rem]" position="50% 88%" />
-        <div className="pointer-events-none absolute inset-0 rounded-[1.75rem] bg-gradient-to-t from-black/60 via-black/0 to-black/0" />
-        <div className="absolute bottom-6 left-6 right-6 text-white sm:bottom-8 sm:left-8">
-          <p className="font-mono text-[0.625rem] uppercase tracking-[0.18em] text-white/70">Ibadan market</p>
-          <p className="mt-2 max-w-md text-[1.375rem] font-bold leading-tight tracking-[-0.03em] sm:text-[1.75rem]">
-            Bought in bulk, straight from the market.
-          </p>
-        </div>
+    <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+      <div className="group col-span-2 lg:col-span-1">
+        <Photo photo={FOOD.luxBox} caption="Packed for you" sizes="(min-width: 1024px) 26rem, 100vw" className="aspect-square" />
       </div>
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-1">
-        <div className="group">
-          <Photo photo={FOOD.egusi} caption="Stocked for every pot" sizes="(min-width: 1024px) 26rem, 50vw" className="h-44 sm:h-[14.5rem]" position="50% 40%" />
-        </div>
-        <div className="group">
-          <Photo photo={FOOD.plantain} caption="Fresh, not forgotten" sizes="(min-width: 1024px) 26rem, 50vw" className="h-44 sm:h-[14.5rem]" />
-        </div>
+      <div className="group">
+        <Photo photo={FOOD.luxYams} caption="Yam" sizes="(min-width: 1024px) 26rem, 50vw" className="aspect-square" />
+      </div>
+      <div className="group">
+        <Photo photo={FOOD.luxPalmOil} caption="Palm oil" sizes="(min-width: 1024px) 26rem, 50vw" className="aspect-square" />
       </div>
     </div>
   );

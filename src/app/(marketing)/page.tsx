@@ -2,9 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Check, Copy, Download, ShoppingBasket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { PackagesButton } from "@/components/marketing/package-browser";
-import { PackageCard } from "@/components/marketing/package-card";
-import { isFeatured } from "@/lib/packages";
+import { PackagesButton, PackagesTrigger } from "@/components/marketing/package-browser";
 import Image from "next/image";
 import { HeroCollage, MarketBand, PantryStrip } from "@/components/marketing/food-visuals";
 import { PantryStage } from "@/components/three/pantry-stage";
@@ -13,6 +11,7 @@ import { getCatalog, getCollectionPoints, getPublicSettings } from "@/lib/data/c
 import { membershipReadyForSite } from "@/lib/db-features";
 import { monthName, naira, nairaShort, whatsappLink } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { novemberDueDay, paymentSlots, slotLabel } from "@/lib/schedule";
 import type { PackageWithItems } from "@/types/db";
 
 const WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
@@ -280,16 +279,31 @@ export default async function HomePage() {
           </div>
 
           {packages.length > 0 && (
-            <ul className="mt-14 grid items-stretch gap-x-6 gap-y-10 md:grid-cols-2 lg:grid-cols-3">
+            <ul className="mt-12 grid border-t border-ink-900/[0.08] md:grid-cols-2 md:gap-x-12">
               {packages.map((p) => (
-                <li key={p.id} className="flex">
-                  <PackageCard
-                    pkg={p}
-                    featured={isFeatured(p)}
-                    href={p.is_open ? `/join/${p.slug}` : `/packages/${p.slug}`}
-                    cta={p.is_open ? "Get started" : "View package"}
-                    className="w-full"
-                  />
+                <li key={p.id} className="border-b border-ink-900/[0.08]">
+                  <PackagesTrigger
+                    slug={p.slug}
+                    className="group flex w-full items-center gap-4 py-5 text-left outline-none focus-visible:bg-sand/60"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-baseline gap-x-2.5">
+                        <span className="text-[1.0625rem] font-semibold tracking-[-0.02em] text-ink-950">{p.name}</span>
+                        {p.badge && <span className="text-[0.75rem] font-medium text-honey-700">{p.badge}</span>}
+                      </span>
+                      <span className="mt-1 block text-[0.8125rem] text-ink-500">
+                        {p.package_items.length} items
+                        {p.savings_return_kobo > 0 ? ` · ${naira(p.savings_return_kobo)} back to you` : ""}
+                      </span>
+                    </span>
+                    <span className="tnum text-right">
+                      <span className="block text-[1.125rem] font-semibold tracking-[-0.03em] text-ink-950">{naira(p.monthly_amount_kobo)}</span>
+                      <span className="block text-[0.75rem] text-ink-400">a month</span>
+                    </span>
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-400 transition-colors group-hover:bg-ink-950 group-hover:text-cream">
+                      <ArrowRight className="size-4" />
+                    </span>
+                  </PackagesTrigger>
                 </li>
               ))}
             </ul>
@@ -450,7 +464,7 @@ export default async function HomePage() {
               },
               {
                 q: "How do I pay each month?",
-                a: "Sign in, tap Pay now and choose card, bank transfer or USSD on Paystack's secure checkout. You get an email receipt straight away, and you can download a PDF receipt from your dashboard at any time.",
+                a: "Sign in, tap Pay now and choose card, bank transfer or USSD on Paystack's secure checkout. You get an email receipt straight away, and you can download a PDF receipt from your dashboard at any time. There is no payment in December: November and December are paid together in November, so we can buy and pack your foodstuff in time.",
               },
               {
                 q: "What does the registration fee cover?",
@@ -599,7 +613,11 @@ function YearStrip({ pkg, fee, regOnly }: { pkg: PackageWithItems; fee: number; 
     ? `Month 1 shown with the ${naira(fee)} registration fee, which can also be paid on its own first`
     : `Month 1 includes the ${naira(fee)} registration fee`;
   const n = pkg.duration_months;
-  const monthsList = Array.from({ length: n }, (_, i) => addMonths(pkg.start_month, i));
+  // one cell per payment: November's carries December's (see lib/schedule)
+  const slots = paymentSlots(pkg.start_month, n, pkg.due_day);
+  const cells = slots.length;
+  const paidBy = (i: number) => slots.slice(0, i + 1).reduce((t, s) => t + s.months.length, 0);
+  const merged = slots.some((s) => s.months.length > 1);
   const steps = [
     { n: "01", t: "Choose", d: "Compare the packages and see every item and quantity before you commit." },
     {
@@ -609,7 +627,13 @@ function YearStrip({ pkg, fee, regOnly }: { pkg: PackageWithItems; fee: number; 
         ? `A short form, then ${naira(fee)} on Paystack, on its own or with your first month. Your customer ID arrives by email.`
         : `A short form, then ${naira(fee)} plus your first month together on Paystack. Your customer ID arrives by email.`,
     },
-    { n: "03", t: "Pay monthly", d: "An email reminder three days before each due date. Pay ahead whenever you like; every payment is receipted." },
+    {
+      n: "03",
+      t: "Pay monthly",
+      d: merged
+        ? `An email reminder before each due date. No payment in December: November and December are paid together by ${novemberDueDay(pkg.due_day)} November.`
+        : "An email reminder three days before each due date. Pay ahead whenever you like; every payment is receipted.",
+    },
     { n: "04", t: "Collect", d: "After your last payment we buy and pack your foodstuff, keep you posted, and you collect at your chosen hub." },
   ];
 
@@ -631,12 +655,12 @@ function YearStrip({ pkg, fee, regOnly }: { pkg: PackageWithItems; fee: number; 
 
         <div
           className="mt-14 grid grid-cols-[1.4fr_repeat(var(--n),minmax(0,1fr))_1.4fr] gap-x-1.5"
-          style={{ "--n": n } as React.CSSProperties}
+          style={{ "--n": cells } as React.CSSProperties}
         >
           {/* step markers over the strip */}
           <Marker label="01" />
           <Marker label="02" />
-          <div className="relative mb-3 flex items-end justify-center" style={{ gridColumn: `span ${n - 1}` }}>
+          <div className="relative mb-3 flex items-end justify-center" style={{ gridColumn: `span ${cells - 1}` }}>
             <span className="absolute inset-x-1 bottom-1 h-2 rounded-t-md border-x border-t border-white/15" />
             <span className="relative mb-2.5 bg-night px-2 font-mono text-[0.625rem] text-honey-400">03 · every month</span>
           </div>
@@ -650,22 +674,22 @@ function YearStrip({ pkg, fee, regOnly }: { pkg: PackageWithItems; fee: number; 
               <p className="font-mono text-[0.6875rem] text-ink-400">{pkg.package_items.length} items</p>
             </div>
           </div>
-          {monthsList.map((m, i) => (
+          {slots.map((slot, i) => (
             <div
-              key={m}
+              key={slot.due}
               className={cn(
                 "flex h-28 flex-col justify-between rounded-2xl p-2.5 ring-1 ring-inset",
-                i === 0 ? "bg-honey-400/[0.14] ring-honey-400/30" : "bg-white/[0.05] ring-white/[0.08]",
+                i === 0 || slot.months.length > 1 ? "bg-honey-400/[0.14] ring-honey-400/30" : "bg-white/[0.05] ring-white/[0.08]",
               )}
             >
-              <span className="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-400">{monthName(m)}</span>
+              <span className="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-400">{slotLabel(slot)}</span>
               <div>
                 <span
                   className={cn("block h-1 rounded-full", i === 0 ? "bg-honey-400" : "bg-honey-400/60")}
-                  style={{ width: `${Math.round(((i + 1) / n) * 100)}%` }}
+                  style={{ width: `${Math.round((paidBy(i) / n) * 100)}%` }}
                 />
                 <p className="mt-2 font-mono text-[0.6875rem] font-medium tracking-[-0.02em] text-cream">
-                  {nairaShort(pkg.monthly_amount_kobo + (i === 0 ? fee : 0))}
+                  {nairaShort(pkg.monthly_amount_kobo * slot.months.length + (i === 0 ? fee : 0))}
                 </p>
               </div>
             </div>
@@ -679,7 +703,8 @@ function YearStrip({ pkg, fee, regOnly }: { pkg: PackageWithItems; fee: number; 
           </div>
         </div>
         <p className="mt-4 text-right font-mono text-[0.6875rem] text-ink-400">
-          {feeNote} · contributions total {naira(pkg.monthly_amount_kobo * n)}
+          {feeNote}
+          {merged && <> · November and December paid together</>} · contributions total {naira(pkg.monthly_amount_kobo * n)}
         </p>
       </div>
 
@@ -693,20 +718,25 @@ function YearStrip({ pkg, fee, regOnly }: { pkg: PackageWithItems; fee: number; 
           ))}
         </ol>
         <div className="mt-8 grid grid-cols-4 gap-1.5 sm:grid-cols-6">
-          {monthsList.map((m, i) => (
+          {slots.map((slot, i) => (
             <div
-              key={m}
+              key={slot.due}
               className={cn(
                 "rounded-xl p-2.5 ring-1 ring-inset",
-                i === 0 ? "bg-honey-400/[0.14] ring-honey-400/30" : "bg-white/[0.05] ring-white/[0.08]",
+                i === 0 || slot.months.length > 1 ? "bg-honey-400/[0.14] ring-honey-400/30" : "bg-white/[0.05] ring-white/[0.08]",
+                slot.months.length > 1 && "col-span-2",
               )}
             >
-              <span className="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-400">{monthName(m)}</span>
-              <p className="mt-1.5 font-mono text-[0.75rem] font-medium text-cream">{nairaShort(pkg.monthly_amount_kobo + (i === 0 ? fee : 0))}</p>
+              <span className="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-400">{slotLabel(slot)}</span>
+              <p className="mt-1.5 font-mono text-[0.75rem] font-medium text-cream">
+                {nairaShort(pkg.monthly_amount_kobo * slot.months.length + (i === 0 ? fee : 0))}
+              </p>
             </div>
           ))}
         </div>
-        <p className="mt-3 font-mono text-[0.6875rem] text-ink-400">{feeNote}.</p>
+        <p className="mt-3 font-mono text-[0.6875rem] text-ink-400">
+          {feeNote}.{merged && <> November and December are paid together by {novemberDueDay(pkg.due_day)} November.</>}
+        </p>
       </div>
     </div>
   );

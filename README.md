@@ -12,7 +12,8 @@ Customers choose a foodstuff package, register, pay monthly contributions throug
 |---|---|
 | Homepage | `/`: hero, who we are, the package-box animation, then "View our packages" |
 | Package cards | `PackageCard` (`src/components/marketing/package-card.tsx`): name on a tab across the top, the monthly price, what's included with ticks, and one button; the "popular" package sits higher with a solid button. Used on the homepage, the package page's "Compare with", the Join us package step, the member dashboard and the admin editor's preview |
-| All packages and how to join each one | The packages popup (`src/components/marketing/package-browser.tsx`), opened from the header, the hero, the package tiles or any link to `/#choose` (`/#choose-gold` preselects a package). For the chosen package it shows today's payment (including any months already due), the monthly amount and due day, the final month, the items and any savings return, with a button straight into registration |
+| All packages and how to join each one | The packages popup (`src/components/marketing/package-browser.tsx`), opened from the header, the homepage price list or any link to `/#choose` (`/#choose-gold` opens a package directly). Nothing is chosen for the visitor: until they pick a package it explains how every package works. For the chosen package it shows the price, what's in the box, any savings return and how the year's payments run, with a button straight into Join us |
+| No payments in December | November and December are paid together, due by 20 November (or the package's due day if earlier), as in terms 9.1. The database applies it to every plan (`supabase/migrations/20261208000100_december_with_november.sql`); the website's copy of the rule is `src/lib/schedule.ts`. In November the dashboard shows both months as due and the reminder asks for both |
 | About page | `/about` |
 | Package page (items, period, total, savings return shown apart) | `/packages/[slug]` |
 | Guided account opening | Part of Join us (next row). A savings card fills in beside the form as the customer types, a returning visitor picks up where they left off (including the package they picked), email typos and the nearest hub are suggested, and a `?ref=CODE` link pre-fills the referral code. After payment the dashboard opens with a welcome showing their customer ID |
@@ -157,7 +158,7 @@ $$);
 ```bash
 pnpm install
 pnpm dev          # http://localhost:3000
-pnpm test:db      # 35 database tests (in-memory Postgres, no Docker needed)
+pnpm test:db      # 36 database tests (in-memory Postgres, no Docker needed)
 pnpm typecheck
 pnpm lint
 pnpm build

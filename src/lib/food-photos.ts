@@ -10,14 +10,34 @@ import rice from "@/assets/food/rice.jpg";
 import riceStew from "@/assets/food/rice-stew.jpg";
 import tomatoes from "@/assets/food/tomatoes.jpg";
 import tubers from "@/assets/food/tubers.jpg";
+import luxBox from "@/assets/food/luxuriate-box.jpg";
+import luxPalmOil from "@/assets/food/luxuriate-palm-oil.jpg";
+import luxProvisions from "@/assets/food/luxuriate-provisions.jpg";
+import luxYams from "@/assets/food/luxuriate-yams.jpg";
 
-export type FoodPhoto = { src: StaticImageData; alt: string; label: string };
+/** `bg` is the photo's own backdrop colour, so its frame blends in while it loads and at the edges. */
+export type FoodPhoto = { src: StaticImageData; alt: string; label: string; bg?: string };
 
 /**
- * Foodstuff photography used across the website. All images are from
- * Unsplash under the Unsplash License (free for commercial use).
+ * Foodstuff photography used across the website. The `lux*` photos are
+ * Luxuriate Mart's own (supplied by the business, December 2026); the rest
+ * are from Unsplash under the Unsplash License (free for commercial use).
  */
 export const FOOD = {
+  luxBox: {
+    src: luxBox,
+    alt: "A Luxuriate Mart box packed with rice, spaghetti, noodles, milk, cereal, vegetable oil, sugar and more",
+    label: "The full box",
+    bg: "#efdbc8",
+  },
+  luxProvisions: {
+    src: luxProvisions,
+    alt: "A Luxuriate Mart tray of parboiled rice, groundnut oil, milk, noodles, tomato paste, sugar and seasoning",
+    label: "Provisions",
+    bg: "#f8f7f9",
+  },
+  luxYams: { src: luxYams, alt: "Tubers of yam in a green Luxuriate Mart tray", label: "Yam", bg: "#f9e6cc" },
+  luxPalmOil: { src: luxPalmOil, alt: "Three jerrycans of palm oil with the Luxuriate Mart label", label: "Palm oil", bg: "#f2dcc8" },
   tubers: { src: tubers, alt: "A pile of freshly harvested tubers", label: "Tubers" },
   rice: { src: rice, alt: "Uncooked long-grain rice", label: "Rice" },
   beans: { src: beans, alt: "Dried beans of different colours", label: "Beans" },
@@ -31,5 +51,5 @@ export const FOOD = {
   riceStew: { src: riceStew, alt: "White rice with vegetable stew", label: "Rice & stew" },
 } satisfies Record<string, FoodPhoto>;
 
-/** The staples, in the order they appear in the pantry strip. */
-export const PANTRY: FoodPhoto[] = [FOOD.rice, FOOD.beans, FOOD.tubers, FOOD.peppers, FOOD.tomatoes, FOOD.plantain, FOOD.marketIbadan];
+/** Luxuriate's own photos, in the order they appear in the homepage strip. */
+export const PANTRY: FoodPhoto[] = [FOOD.luxBox, FOOD.luxYams, FOOD.luxProvisions, FOOD.luxPalmOil];

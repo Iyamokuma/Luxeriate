@@ -1,3 +1,4 @@
+import { contributionSchedule } from "@/lib/schedule";
 /** Small, client-safe helpers that make the join flow feel attentive. */
 
 const DOMAINS = ["gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com", "ymail.com", "live.com", "aol.com", "proton.me"];
@@ -52,17 +53,12 @@ export type ScheduleMonth = { month: string; label: string; due: string; state: 
  * this checkout, any months that are already due, and the rest.
  */
 export function buildSchedule(startMonth: string, duration: number, dueDay: number, payingToday: number, alreadyDue: number): ScheduleMonth[] {
-  const [y, m] = startMonth.slice(0, 7).split("-").map(Number);
-  const out: ScheduleMonth[] = [];
-  for (let i = 0; i < duration; i++) {
-    const d = new Date(Date.UTC(y, m - 1 + i, 1));
-    const month = d.toISOString().slice(0, 10);
-    const label = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" }).format(d).slice(0, 3);
-    const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
-    const due = `${Math.min(dueDay, last)} ${label}`;
-    out.push({ month, label, due, state: i < payingToday ? "today" : i < alreadyDue ? "due" : "upcoming" });
-  }
-  return out;
+  // December is due with November (see lib/schedule)
+  return contributionSchedule(startMonth, duration, dueDay).map((s, i) => {
+    const label = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" }).format(new Date(`${s.month}T12:00:00Z`)).slice(0, 3);
+    const dueLabel = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${s.due}T12:00:00Z`));
+    return { month: s.month, label, due: dueLabel, state: i < payingToday ? "today" : i < alreadyDue ? "due" : "upcoming" };
+  });
 }
 
 export function ordinal(n: number) {

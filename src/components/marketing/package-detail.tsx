@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { PackageCard } from "@/components/marketing/package-card";
 import { isFeatured } from "@/lib/packages";
 import { contributionPeriod, monthName, naira } from "@/lib/format";
+import { decemberRule, paymentSlots, slotLabel } from "@/lib/schedule";
 import { qtyLabel } from "@/lib/quantity";
 import { THEME_STYLES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -28,13 +29,9 @@ export function PackageDetail({
   // Customers may pay the registration fee alone and start their months later.
   const regOnly = registrationOnly && pkg.registration_fee_kobo > 0;
   const fromToday = regOnly ? pkg.registration_fee_kobo : firstPayment;
-  const months = Array.from({ length: pkg.duration_months }, (_, i) => {
-    const d = new Date(pkg.start_month + "T12:00:00Z");
-    d.setUTCMonth(d.getUTCMonth() + i);
-    const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
-    const due = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), Math.min(pkg.due_day, last), 12));
-    return { label: monthName(d.toISOString().slice(0, 10)), due: due.toISOString().slice(0, 10) };
-  });
+  // one tile per payment; November's carries December's too (see lib/schedule)
+  const slots = paymentSlots(pkg.start_month, pkg.duration_months, pkg.due_day);
+  const decemberWithNovember = slots.some((s) => s.months.length > 1);
   const others = catalog
     .filter((p) => p.id !== pkg.id)
     .sort((a, b) => Math.abs(a.monthly_amount_kobo - pkg.monthly_amount_kobo) - Math.abs(b.monthly_amount_kobo - pkg.monthly_amount_kobo))
@@ -155,13 +152,20 @@ export function PackageDetail({
               </p>
             </div>
             <div className="mt-6 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
-              {months.map((m, i) => (
-                <div key={i} className="rounded-xl border border-line bg-paper px-2 py-3 text-center">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">{m.label}</p>
-                  <p className="tnum mt-1 text-sm font-semibold text-ink-800">{naira(pkg.monthly_amount_kobo)}</p>
+              {slots.map((slot) => (
+                <div
+                  key={slot.due}
+                  className={cn(
+                    "rounded-xl border px-2 py-3 text-center",
+                    slot.months.length > 1 ? "border-honey-200 bg-honey-50" : "border-line bg-paper",
+                  )}
+                >
+                  <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">{slotLabel(slot)}</p>
+                  <p className="tnum mt-1 text-sm font-semibold text-ink-800">{naira(pkg.monthly_amount_kobo * slot.months.length)}</p>
                 </div>
               ))}
             </div>
+            {decemberWithNovember && <p className="mt-3 text-sm font-medium text-honey-700">{decemberRule(pkg.due_day)}</p>}
             <p className="mt-4 text-sm text-ink-500">
               {regOnly
                 ? `Pay the ${naira(pkg.registration_fee_kobo)} registration fee with your ${monthName(pkg.start_month, "long")} contribution to start today, or register on its own and choose your package later.`

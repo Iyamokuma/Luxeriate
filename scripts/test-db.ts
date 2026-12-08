@@ -98,7 +98,10 @@ async function main() {
     assert.equal(rows.length, 12);
     assert.equal(rows[0].due_date, "2027-01-28");
     assert.equal(rows[1].due_date, "2027-02-28");
-    assert.equal(rows[11].due_date, "2027-12-28");
+    assert.equal(rows[9].due_date, "2027-10-28");
+    // no payments in December: November and December are both due by 20 November
+    assert.equal(rows[10].due_date, "2027-11-20");
+    assert.equal(rows[11].due_date, "2027-11-20");
   });
 
   await test("duplicate enrollment on the same package is rejected", async () => {
@@ -474,6 +477,33 @@ async function main() {
     const p = await one<{ amount_kobo: string; includes_registration: boolean }>(`select * from public.prepare_payment($1, $2, 1)`, [enr, tola]);
     assert.equal(Number(p!.amount_kobo), 1_050_000, "Bronze's first month, no second fee");
     assert.equal(p!.includes_registration, false);
+  });
+
+  await test("the November reminder covers November and December together", async () => {
+    await as("postgres");
+    const bayo = await mkUser("bayo@example.com", "Bayo Ade");
+    await as("service_role");
+    const enr = (await one<{ id: string }>(`select public.create_enrollment($1, $2, $3) as id`, [bayo, await pkg("bronze"), portHarcourt]))!.id;
+    await as("postgres");
+    // pretend January to October are paid and the plan is live, then look from 18 November
+    await db.query(`update public.enrollments set status = 'active' where id = $1`, [enr]);
+    await db.query(`update public.installments set paid_at = now() where enrollment_id = $1 and month_index <= 10`, [enr]);
+    await db.query(`create or replace function public.lagos_today() returns date language sql stable set search_path = '' as $f$ select date '2027-11-18' $f$`);
+    try {
+      await as("service_role");
+      const r = await one<{ kind: string; amount_kobo: string; months_in_payment: number; through_month: string; due_date: string }>(
+        `select kind, amount_kobo, months_in_payment, through_month::text, due_date::text from public.reminder_candidates() where enrollment_id = $1`, [enr]);
+      assert.equal(r!.kind, "reminder");
+      assert.equal(r!.due_date, "2027-11-20");
+      assert.equal(Number(r!.months_in_payment), 2);
+      assert.equal(r!.through_month, "2027-12-01");
+      assert.equal(Number(r!.amount_kobo), 2_100_000, "Bronze's November and December");
+      const due = await all<{ state: string }>(`select state from public.installment_overview where enrollment_id = $1 and month_index > 10`, [enr]);
+      assert.deepEqual(due.map((d) => d.state), ["due", "due"], "December is due in November");
+    } finally {
+      await as("postgres");
+      await db.query(`create or replace function public.lagos_today() returns date language sql stable set search_path = '' as $f$ select (now() at time zone 'Africa/Lagos')::date $f$`);
+    }
   });
 
   await test("the registration fee is set once in Settings and package pages follow it", async () => {

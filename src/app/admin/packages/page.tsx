@@ -19,6 +19,7 @@ import { ordinal } from "@/lib/onboarding";
 import { cn, firstParam } from "@/lib/utils";
 import type { AdminOverview, PackageWithItems } from "@/types/db";
 import { ArcsMotif } from "@/components/ui/logo";
+import { hasDecemberWithNovember, novemberDueDay } from "@/lib/schedule";
 
 export const metadata: Metadata = { title: "Packages" };
 
@@ -140,6 +141,7 @@ async function PackagesContent({ searchParams }: { searchParams: PageProps<"/adm
                   )}
                   <p className="tnum mt-2 text-xs text-ink-400">
                     {naira(p.registration_fee_kobo)} registration · due on the {ordinal(p.due_day)} of each month
+                    {hasDecemberWithNovember(p.start_month, p.duration_months) && <> · Nov and Dec together by {novemberDueDay(p.due_day)} Nov</>}
                   </p>
                   {(canSeeCustomers || canSeeProcurement) && (
                     <div className="mt-3 flex flex-wrap gap-2">

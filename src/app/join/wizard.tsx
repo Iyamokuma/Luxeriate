@@ -29,6 +29,7 @@ import { useCheckout } from "@/components/payments/checkout";
 import { STATES, lgasFor } from "@/lib/data/nigeria";
 import { contributionPeriod, firstName, formatMonth, naira, plural } from "@/lib/format";
 import { buildSchedule, ordinal, prettyPhone, samePhone, suggestEmail } from "@/lib/onboarding";
+import { decemberRule, hasDecemberWithNovember, monthsDueBy, novemberDueDay } from "@/lib/schedule";
 import { accountSchema, detailsSchema, fieldErrors } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import type { CollectionPoint, PackageWithItems } from "@/types/db";
@@ -58,11 +59,6 @@ const CHAPTERS = [
   { label: "Package", fields: ["package"], minutes: 0.5 },
   { label: "Secure & pay", fields: ["password", "confirm_password", "accept_terms"], minutes: 0.25 },
 ] as const;
-
-/** Months between a package's first month and today, counting both (≤ 0 before it starts). */
-function monthsElapsed(startMonth: string, today: string) {
-  return (Number(today.slice(0, 4)) - Number(startMonth.slice(0, 4))) * 12 + (Number(today.slice(5, 7)) - Number(startMonth.slice(5, 7))) + 1;
-}
 
 const chapterOf = (field: string) => {
   const i = CHAPTERS.findIndex((c) => (c.fields as readonly string[]).includes(field));
@@ -120,9 +116,10 @@ export function JoinWizard({
   const [showCalendar, setShowCalendar] = useState(false);
   const smallestMonthly = packages.reduce((m, p) => Math.min(m, Number(p.monthly_amount_kobo)), Number.POSITIVE_INFINITY);
   // Joining after the cycle started: the months already due can be paid now.
-  const elapsed = pkg ? monthsElapsed(pkg.start_month, today) : 0;
-  const catchUpMonths = pkg ? Math.max(1, Math.min(pkg.duration_months, elapsed)) : 1;
-  const dueNowMonths = pkg ? Math.max(0, Math.min(pkg.duration_months, elapsed)) : 0;
+  // (in November that includes December, which is paid with it)
+  const dueNowMonths = pkg ? monthsDueBy(pkg.start_month, pkg.duration_months, pkg.due_day, today) : 0;
+  const catchUpMonths = Math.max(1, dueNowMonths);
+  const decemberWithNovember = pkg ? hasDecemberWithNovember(pkg.start_month, pkg.duration_months) : false;
   const chapterLabels = CHAPTERS.map((c, i) => (i === 3 ? (registered ? "Package" : "Add a package") : c.label));
   const [values, setValues] = useState<Values>(() => ({
     full_name: account?.full_name ?? "",
@@ -472,7 +469,8 @@ export function JoinWizard({
           remaining > 0 &&
           lastMonth && (
             <p className="tnum text-[0.8125rem] text-ink-500">
-              Then {naira(pkg.monthly_amount_kobo)} on the {ordinal(pkg.due_day)} of each month until {formatMonth(lastMonth)}.
+              Then {naira(pkg.monthly_amount_kobo)} by the {ordinal(pkg.due_day)} of each month
+              {decemberWithNovember ? <>, with November and December paid together by {novemberDueDay(pkg.due_day)} November.</> : <> until {formatMonth(lastMonth)}.</>}
             </p>
           )
         ) : choice === null ? (
@@ -959,6 +957,11 @@ export function JoinWizard({
                         <p className="mt-3 flex items-center gap-2 text-[0.8125rem] text-ink-500">
                           <Mail className="size-3.5 shrink-0 text-ink-400" /> We&apos;ll email you a reminder a few days before each due date.
                         </p>
+                        {decemberWithNovember && (
+                          <p className="mt-1.5 flex items-center gap-2 text-[0.8125rem] text-ink-500">
+                            <CalendarDays className="size-3.5 shrink-0 text-ink-400" /> {decemberRule(pkg.due_day)}
+                          </p>
+                        )}
                       </div>
                     )}
                     {payOptions.length > 1 && (

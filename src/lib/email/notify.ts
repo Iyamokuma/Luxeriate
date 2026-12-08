@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { env } from "@/lib/env";
-import { firstName, formatDate, formatDateTime, formatMonth, naira } from "@/lib/format";
+import { firstName, formatDate, formatDateTime, formatMonth, monthName, naira } from "@/lib/format";
 import { bodyToHtml, bodyToText, fill, layout, type Vars } from "./render";
 import { sendEmail, sendEmailBatch } from "./send";
 import type { EmailTemplate, FinalizeResult } from "@/types/db";
@@ -270,7 +270,20 @@ export type ReminderCandidate = {
   amount_kobo: number;
   paid_count: number;
   duration_months: number;
+  /** months due on the same day and paid together: 2 in November, which carries December (absent before migration 20261208000100) */
+  months_in_payment?: number | null;
+  /** the last of those months */
+  through_month?: string | null;
 };
+
+/** "May 2027", or "November and December 2027" when November carries December. */
+function reminderMonths(c: ReminderCandidate) {
+  const through = c.through_month && (c.months_in_payment ?? 1) > 1 ? c.through_month : null;
+  if (!through || through.slice(0, 7) === c.period_month.slice(0, 7)) return formatMonth(c.period_month);
+  return through.slice(0, 4) === c.period_month.slice(0, 4)
+    ? `${monthName(c.period_month, "long")} and ${formatMonth(through)}`
+    : `${formatMonth(c.period_month)} and ${formatMonth(through)}`;
+}
 
 export async function sendReminder(c: ReminderCandidate) {
   return deliver({
@@ -285,7 +298,7 @@ export async function sendReminder(c: ReminderCandidate) {
       customer_id: c.customer_code ?? "",
       package_name: c.package_name,
       amount: naira(c.amount_kobo),
-      month_label: formatMonth(c.period_month),
+      month_label: reminderMonths(c),
       due_date: formatDate(c.due_date, "long"),
       paid_count: c.paid_count,
       duration: c.duration_months,

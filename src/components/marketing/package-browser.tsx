@@ -1,24 +1,27 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog as D } from "radix-ui";
-import { ArrowRight, ArrowUpRight, Check, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarCheck2, ChevronRight, Gift, ShoppingBasket, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { THEME_STYLES } from "@/lib/constants";
-import { formatMonth, lagosToday, naira } from "@/lib/format";
+import { FOOD } from "@/lib/food-photos";
+import { contributionPeriod, lagosToday, monthName, naira } from "@/lib/format";
+import { ordinal } from "@/lib/onboarding";
 import { qtyLabel } from "@/lib/quantity";
+import { monthAt, monthsDueBy, paymentSlots, slotLabel, type PaymentSlot } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 import type { PackageWithItems } from "@/types/db";
 
 /**
- * "View our packages": one modal for the whole site. Pick a package on the
- * left and the right side explains, for that package specifically, what you
- * pay today, what you pay each month and until when, what's in the box and
- * how to join.
+ * "Our packages": one window for the whole site. A plain list of packages on
+ * the left; pick one and the right side shows its price, what's in the box
+ * and how the payments run. Nothing is picked for the visitor: until they
+ * choose, the right side explains how every package works.
  *
  * Open it from anywhere with `openPackages(slug?)`, a <PackagesButton>, or a
- * link to `/#choose` (or `/#choose-gold` to preselect a package).
+ * link to `/#choose` (or `/#choose-gold` to open a package directly).
  */
 
 const EVENT = "lux:packages";
@@ -48,7 +51,7 @@ export function PackagesButton({
   );
 }
 
-/** Bare trigger for custom-styled tiles. */
+/** Bare trigger for custom-styled rows and tiles. */
 export function PackagesTrigger({ slug, className, children }: { slug?: string; className?: string; children: React.ReactNode }) {
   return (
     <button type="button" className={className} onClick={() => openPackages(slug)}>
@@ -57,48 +60,31 @@ export function PackagesTrigger({ slug, className, children }: { slug?: string; 
   );
 }
 
-function monthsBetween(fromIso: string, toIso: string) {
-  return (Number(toIso.slice(0, 4)) - Number(fromIso.slice(0, 4))) * 12 + (Number(toIso.slice(5, 7)) - Number(fromIso.slice(5, 7)));
-}
-
-function addMonths(iso: string, n: number) {
-  const d = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
-  d.setUTCMonth(d.getUTCMonth() + n);
-  return d.toISOString().slice(0, 10);
-}
-
-function ordinal(n: number) {
-  const s = ["th", "st", "nd", "rd"];
-  const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
-}
-
 export function PackageBrowser({
   packages,
-  hubs,
+  hubNames,
   registrationOnly = false,
 }: {
   packages: PackageWithItems[];
-  hubs: number;
+  /** collection point names, e.g. ["Port Harcourt", "Benin City"] */
+  hubNames: string[];
   /** the registration fee can be paid on its own (see lib/db-features) */
   registrationOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [slug, setSlug] = useState<string | undefined>(undefined);
-  const listRef = useRef<HTMLDivElement>(null);
-
-  const fallback = useMemo(
-    () => packages.find((p) => p.badge?.toLowerCase().includes("popular"))?.slug ?? packages[0]?.slug,
-    [packages],
-  );
-  const pkg = packages.find((p) => p.slug === slug) ?? packages.find((p) => p.slug === fallback);
+  const [slug, setSlug] = useState<string | null>(null);
+  // which way the phone view slides: into a package, or back to the list
+  const [direction, setDirection] = useState<"in" | "back">("in");
+  const pkg = packages.find((p) => p.slug === slug) ?? null;
+  const contentRef = useRef<HTMLDivElement>(null);
 
   const show = useCallback(
     (s?: string) => {
-      setSlug(s && packages.some((p) => p.slug === s) ? s : fallback);
+      setSlug(s && packages.some((p) => p.slug === s) ? s : null);
+      setDirection("in");
       setOpen(true);
     },
-    [packages, fallback],
+    [packages],
   );
 
   // open from the URL (#choose or #choose-gold), from links and from buttons
@@ -117,10 +103,10 @@ export function PackageBrowser({
     };
   }, [show]);
 
-  // keep the address bar in step, so a selection can be shared
+  // keep the address bar in step, so a package can be shared
   useEffect(() => {
-    if (!open || !pkg) return;
-    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${HASH}-${pkg.slug}`);
+    if (!open) return;
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${pkg ? `${HASH}-${pkg.slug}` : HASH}`);
   }, [open, pkg]);
 
   const onOpenChange = (o: boolean) => {
@@ -130,332 +116,422 @@ export function PackageBrowser({
     }
   };
 
-  // keep the selected package visible in the list
-  useEffect(() => {
-    if (!open || !pkg) return;
-    const el = listRef.current?.querySelector<HTMLElement>(`[data-slug="${pkg.slug}"]`);
-    el?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [open, pkg]);
+  const pick = (s: string) => {
+    setDirection("in");
+    setSlug(s);
+  };
+  const back = () => {
+    setDirection("back");
+    setSlug(null);
+  };
 
   if (!packages.length) return null;
+  const fee = packages[0].registration_fee_kobo;
+  const year = packages[0].cycle_year;
 
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-50 bg-ink-950/55 backdrop-blur-[3px] data-[state=open]:animate-fade-in" />
+        <D.Overlay className="fixed inset-0 z-50 bg-ink-950/45 backdrop-blur-[2px] data-[state=open]:animate-fade-in" />
         <D.Content
+          ref={contentRef}
+          tabIndex={-1}
           aria-describedby={undefined}
+          // focus the window itself, not the first package, so nothing looks chosen
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            contentRef.current?.focus();
+          }}
           className={cn(
-            "fixed inset-0 z-50 flex flex-col overflow-hidden bg-cream outline-none data-[state=open]:animate-scale-in",
-            "lg:inset-auto lg:left-1/2 lg:top-1/2 lg:grid lg:h-[min(50rem,calc(100dvh-3rem))] lg:w-[min(76rem,calc(100%-3rem))] lg:-translate-x-1/2 lg:-translate-y-1/2 lg:grid-cols-[20rem_1fr] lg:rounded-[1.75rem] lg:shadow-[0_60px_120px_-40px_rgb(10_8_5/0.6)]",
+            "fixed inset-0 z-50 flex flex-col overflow-hidden bg-white outline-none data-[state=open]:animate-scale-in",
+            "lg:inset-auto lg:left-1/2 lg:top-1/2 lg:grid lg:h-[min(46rem,calc(100dvh-4rem))] lg:w-[min(68rem,calc(100%-4rem))] lg:-translate-x-1/2 lg:-translate-y-1/2 lg:grid-cols-[19rem_minmax(0,1fr)] lg:rounded-[1.75rem] lg:shadow-[0_40px_100px_-30px_rgb(20_15_10/0.5)]",
           )}
         >
-          {/* ── package list ── */}
-          <div className="relative shrink-0 bg-night text-cream lg:flex lg:min-h-0 lg:flex-col">
-            <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(90%_40%_at_0%_0%,rgb(207_158_41/0.14),transparent_70%)]" />
-            <div className="relative flex items-start justify-between gap-4 px-5 pb-4 pt-5 lg:px-6 lg:pt-7">
+          {/* ── the list (on phones: until a package is picked) ── */}
+          <aside
+            className={cn(
+              "min-h-0 flex-1 flex-col bg-paper lg:flex lg:border-r lg:border-ink-900/[0.07]",
+              pkg ? "hidden" : "flex",
+              direction === "back" && "max-lg:animate-step-back",
+            )}
+          >
+            <div className="flex items-start justify-between gap-4 px-5 pb-4 pt-5 lg:px-6 lg:pt-7">
               <div>
-                <D.Title className="text-[1.375rem] font-bold tracking-[-0.03em] text-[#f7f1e5]">Our packages</D.Title>
-                <p className="mt-1 text-[0.8125rem] text-ink-300">Choose one to see exactly how to join it.</p>
+                <D.Title className="text-[1.375rem] font-semibold tracking-[-0.03em] text-ink-950">Our packages</D.Title>
+                <p className="mt-1 text-[0.8125rem] text-ink-500">
+                  {year} · prices are per month
+                </p>
               </div>
               <D.Close
-                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/[0.08] text-ink-200 transition hover:bg-white/15 hover:text-cream lg:hidden"
+                className="-mr-1 flex size-10 shrink-0 items-center justify-center rounded-full text-ink-500 transition hover:bg-ink-900/5 hover:text-ink-900 lg:hidden"
                 aria-label="Close"
               >
-                <X className="size-4" />
+                <X className="size-5" />
               </D.Close>
             </div>
-            <div
-              ref={listRef}
-              role="listbox"
-              aria-label="Packages"
-              className="scrollbar-none relative flex gap-2 overflow-x-auto px-5 pb-4 lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-1 lg:overflow-y-auto lg:overflow-x-visible lg:px-3 lg:pb-3"
-            >
+
+            <div role="listbox" aria-label="Packages" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 lg:px-3">
               {packages.map((p) => {
                 const active = p.slug === pkg?.slug;
-                const theme = THEME_STYLES[p.theme] ?? THEME_STYLES.oat;
                 return (
                   <button
                     key={p.id}
                     type="button"
                     role="option"
                     aria-selected={active}
-                    data-slug={p.slug}
-                    onClick={() => setSlug(p.slug)}
+                    onClick={() => pick(p.slug)}
                     className={cn(
-                      "group relative flex shrink-0 items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition lg:w-full lg:py-3",
+                      "flex w-full items-center gap-3 rounded-2xl px-3 py-3.5 text-left transition-[background-color,box-shadow] duration-150",
                       active
-                        ? "bg-white/[0.1] shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] lg:before:absolute lg:before:inset-y-2.5 lg:before:-left-3 lg:before:w-[3px] lg:before:rounded-r-full lg:before:bg-honey-400"
-                        : "bg-white/[0.03] hover:bg-white/[0.06] lg:bg-transparent",
+                        ? "bg-white shadow-[0_1px_2px_rgb(20_15_10/0.06),0_0_0_1px_rgb(20_15_10/0.09)]"
+                        : "hover:bg-ink-900/[0.04] focus-visible:bg-ink-900/[0.04]",
                     )}
                   >
-                    <span aria-hidden className={cn("size-2 shrink-0 rounded-full", theme.dot)} />
                     <span className="min-w-0 flex-1">
-                      <span className={cn("block whitespace-nowrap text-[0.9375rem] font-semibold", active ? "text-cream" : "text-ink-200")}>
-                        {p.name}
+                      <span className="block truncate text-[0.9375rem] font-semibold tracking-[-0.01em] text-ink-900">{p.name}</span>
+                      <span className="mt-0.5 block truncate text-[0.75rem] text-ink-400">
+                        {p.package_items.length} items{p.badge ? ` · ${p.badge}` : ""}
                       </span>
-                      {p.badge && (
-                        <span className="hidden font-mono text-[0.5625rem] uppercase tracking-[0.14em] text-honey-300 lg:block">{p.badge}</span>
-                      )}
                     </span>
-                    <span className={cn("whitespace-nowrap font-mono text-[0.8125rem]", active ? "text-honey-300" : "text-ink-400")}>
-                      {naira(p.monthly_amount_kobo)}
-                    </span>
+                    <span className="tnum text-[0.9375rem] font-medium tracking-[-0.01em] text-ink-800">{naira(p.monthly_amount_kobo)}</span>
+                    <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-300 lg:hidden" />
                   </button>
                 );
               })}
+              <HowItWorksCompact fee={fee} hubNames={hubNames} sample={packages[0]} />
             </div>
-            <p className="relative hidden border-t border-white/10 px-6 py-4 font-mono text-[0.6875rem] leading-relaxed text-ink-400 lg:block">
-              Every package: {naira(packages[0].registration_fee_kobo)} one-time registration, then {packages[0].duration_months}{" "}
-              monthly payments.
-            </p>
-          </div>
 
-          {/* ── the selected package ── */}
-          {pkg && <PackagePanel key={pkg.slug} pkg={pkg} hubs={hubs} registrationOnly={registrationOnly} onClose={() => onOpenChange(false)} />}
+            <p className="hidden border-t border-ink-900/[0.07] px-6 py-4 text-[0.75rem] leading-relaxed text-ink-500 lg:block">
+              One {naira(fee)} registration, paid once, then your monthly contributions.
+            </p>
+          </aside>
+
+          {/* ── the chosen package, or how every package works ── */}
+          <div
+            className={cn(
+              "relative min-h-0 flex-1 flex-col lg:flex",
+              pkg ? "flex" : "hidden",
+              pkg && direction === "in" && "max-lg:animate-step-in",
+            )}
+          >
+            {pkg ? (
+              <PackagePanel key={pkg.slug} pkg={pkg} hubNames={hubNames} registrationOnly={registrationOnly} onBack={back} onClose={() => onOpenChange(false)} />
+            ) : (
+              <HowItWorks fee={fee} hubNames={hubNames} sample={packages[0]} />
+            )}
+          </div>
         </D.Content>
       </D.Portal>
     </D.Root>
   );
 }
 
+function CloseButton() {
+  return (
+    <D.Close
+      className="flex size-10 items-center justify-center rounded-full bg-white/90 text-ink-500 backdrop-blur transition hover:bg-ink-100 hover:text-ink-900"
+      aria-label="Close"
+    >
+      <X className="size-5" />
+    </D.Close>
+  );
+}
+
+function commonSteps(fee: number, hubNames: string[], sample: PackageWithItems) {
+  const slots = paymentSlots(sample.start_month, sample.duration_months, sample.due_day);
+  const merged = slots.some((s) => s.months.length > 1);
+  const first = monthName(sample.start_month, "long");
+  return [
+    {
+      icon: UserRound,
+      title: "Register once",
+      body: `${naira(fee)} opens your account and gives you a customer ID. You never pay it again.`,
+    },
+    {
+      icon: CalendarCheck2,
+      title: "Pay monthly",
+      body: merged
+        ? `From ${first}. There's no payment in December: November and December are paid together.`
+        : `From ${first}, by card, transfer or USSD. Pay ahead whenever you like.`,
+    },
+    {
+      icon: ShoppingBasket,
+      title: "Collect your foodstuff",
+      body: hubNames.length ? `At the end of the year, in ${hubNames.join(" or ")}.` : "At the end of the year, at your collection point.",
+    },
+  ];
+}
+
+/** Phones: the same three steps, under the list. */
+function HowItWorksCompact({ fee, hubNames, sample }: { fee: number; hubNames: string[]; sample: PackageWithItems }) {
+  return (
+    <div className="mx-2 mb-2 mt-5 rounded-2xl bg-white p-4 ring-1 ring-inset ring-ink-900/[0.06] lg:hidden">
+      <p className="text-[0.875rem] font-semibold text-ink-900">Every package works the same way</p>
+      <ol className="mt-3 space-y-3">
+        {commonSteps(fee, hubNames, sample).map((s) => (
+          <li key={s.title} className="flex gap-3">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-forest-50 text-forest-700">
+              <s.icon className="size-4" />
+            </span>
+            <p className="text-[0.8125rem] leading-relaxed text-ink-500">
+              <span className="font-semibold text-ink-900">{s.title}.</span> {s.body}
+            </p>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** Desktop, before anything is picked: the three things every package has in common. */
+function HowItWorks({ fee, hubNames, sample }: { fee: number; hubNames: string[]; sample: PackageWithItems }) {
+  const steps = commonSteps(fee, hubNames, sample);
+  const photos = [FOOD.luxBox, FOOD.luxYams, FOOD.luxPalmOil];
+
+  return (
+    <div className="relative hidden min-h-0 flex-1 flex-col lg:flex">
+      <div className="absolute right-4 top-4 z-10">
+        <CloseButton />
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto px-12 py-10">
+        <div className="flex gap-3" aria-hidden>
+          {photos.map((ph, i) => (
+            <div
+              key={ph.label}
+              className={cn("relative size-32 overflow-hidden rounded-2xl bg-sand", i === 1 && "translate-y-3")}
+              style={ph.bg ? { backgroundColor: ph.bg } : undefined}
+            >
+              <Image src={ph.src} alt="" fill sizes="128px" className="object-cover" placeholder="blur" />
+            </div>
+          ))}
+        </div>
+        <h3 className="mt-10 max-w-md text-[1.75rem] font-semibold leading-[1.15] tracking-[-0.035em] text-ink-950">
+          Pick a package to see what&apos;s inside.
+        </h3>
+        <p className="mt-2 text-[0.9375rem] text-ink-500">Every package works the same way.</p>
+        <ol className="mt-8 grid max-w-2xl grid-cols-3 gap-6">
+          {steps.map((s) => (
+            <li key={s.title}>
+              <span className="flex size-10 items-center justify-center rounded-xl bg-forest-50 text-forest-700">
+                <s.icon className="size-[1.125rem]" />
+              </span>
+              <p className="mt-3 text-[0.9375rem] font-semibold text-ink-900">{s.title}</p>
+              <p className="mt-1 text-[0.8125rem] leading-relaxed text-ink-500">{s.body}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
+  );
+}
+
+type PlanRow = { when: string; what: string; note?: string; tone?: "start" | "together" | "end" };
+
+/** The year at a glance: runs of ordinary months, November with December, then collection. */
+function planRows(pkg: PackageWithItems, hubNames: string[]): PlanRow[] {
+  const monthly = pkg.monthly_amount_kobo;
+  const slots = paymentSlots(pkg.start_month, pkg.duration_months, pkg.due_day);
+  const rows: PlanRow[] = [];
+  let run: PaymentSlot[] = [];
+  const flush = () => {
+    if (!run.length) return;
+    const a = run[0].months[0];
+    const b = run[run.length - 1].months[0];
+    const day = Number(run[0].due.slice(8, 10));
+    rows.push({
+      when: run.length > 1 ? `${monthName(a)} – ${monthName(b)}` : monthName(a, "long"),
+      what: run.length > 1 ? `${naira(monthly)} a month` : naira(monthly),
+      note: `by the ${ordinal(day)}`,
+    });
+    run = [];
+  };
+  for (const s of slots) {
+    if (s.months.length > 1) {
+      flush();
+      rows.push({
+        when: slotLabel(s),
+        what: `${naira(monthly * s.months.length)} together`,
+        note: `by ${Number(s.due.slice(8, 10))} ${monthName(s.due, "long")}`,
+        tone: "together",
+      });
+    } else if (run.length && run[run.length - 1].due.slice(8, 10) !== s.due.slice(8, 10)) {
+      flush();
+      run.push(s);
+    } else {
+      run.push(s);
+    }
+  }
+  flush();
+  const end = monthAt(pkg.start_month, pkg.duration_months - 1);
+  rows.push({
+    when: end.slice(5, 7) === "12" ? "December" : `After ${monthName(end)}`,
+    what: "Collect your foodstuff",
+    note: hubNames.length ? hubNames.join(" or ") : "at your collection point",
+    tone: "end",
+  });
+  return rows;
+}
+
 function PackagePanel({
   pkg,
-  hubs,
+  hubNames,
   registrationOnly,
+  onBack,
   onClose,
 }: {
   pkg: PackageWithItems;
-  hubs: number;
+  hubNames: string[];
   registrationOnly: boolean;
+  onBack: () => void;
   onClose: () => void;
 }) {
-  const theme = THEME_STYLES[pkg.theme] ?? THEME_STYLES.oat;
   const n = pkg.duration_months;
   const monthly = pkg.monthly_amount_kobo;
   const fee = pkg.registration_fee_kobo;
-  const end = addMonths(pkg.start_month, n - 1);
+  const end = monthAt(pkg.start_month, n - 1);
 
-  // joining after the cycle has started means catching up on the months already due
-  // (this panel only renders after someone opens it, so reading today's date is fine)
+  // Joining after the cycle has started means catching up on the months already
+  // due (in November that includes December). This panel only renders once
+  // someone opens it, so reading today's date here is fine.
   const today = lagosToday();
-  const elapsed = monthsBetween(pkg.start_month, today) + 1;
-  const catchUp = Math.max(1, Math.min(n, elapsed));
-  const firstMonths = catchUp;
+  const firstMonths = Math.max(1, Math.min(n, monthsDueBy(pkg.start_month, n, pkg.due_day, today)));
   const firstPayment = fee + monthly * firstMonths;
   const remaining = n - firstMonths;
-  const nextMonth = addMonths(pkg.start_month, firstMonths);
-  const closed = !pkg.is_open || elapsed > n;
-  // the registration fee can be paid on its own, with the months paid later from the dashboard
+  const closed = !pkg.is_open || today.slice(0, 7) > end.slice(0, 7);
+  // the registration fee can be paid on its own, with the months started later
   const regOnly = registrationOnly && fee > 0 && remaining > 0;
-  const dueNowLabel =
-    firstMonths === 1 ? (
-      <>your first month ({formatMonth(pkg.start_month)}, {naira(monthly)})</>
-    ) : (
-      <>
-        the {firstMonths} months already due ({formatMonth(pkg.start_month, "short")} to {formatMonth(addMonths(pkg.start_month, firstMonths - 1), "short")})
-      </>
-    );
+  const firstLabel =
+    firstMonths === 1 ? monthName(pkg.start_month, "long") : `${monthName(pkg.start_month)} – ${monthName(monthAt(pkg.start_month, firstMonths - 1))}`;
 
-  const steps: { title: string; body: React.ReactNode }[] = [
-    {
-      title: "Fill in a short form",
-      body: (
-        <>
-          Your name, phone and address, then pick where you&apos;ll collect{hubs > 0 ? ` (we have ${hubs} collection ${hubs === 1 ? "point" : "points"})` : ""}{" "}
-          and set a password. It takes about five minutes on your phone.
-        </>
-      ),
-    },
+  const rows: PlanRow[] = [
     regOnly
-      ? {
-          title: `Register for ${naira(fee)}`,
-          body: (
-            <>
-              The one-time registration fee opens your account. Pay it with {dueNowLabel} to start {pkg.name} today, or register on its own and choose
-              your package later from your dashboard. Pay by card, bank transfer or USSD on Paystack&apos;s secure checkout.
-            </>
-          ),
-        }
-      : {
-          title: `Pay ${naira(firstPayment)} today`,
-          body: (
-            <>
-              That&apos;s the {naira(fee)} one-time registration fee plus{" "}
-              {firstMonths === 1 ? (
-                <>your first month ({formatMonth(pkg.start_month)})</>
-              ) : (
-                <>
-                  {firstMonths} months already due ({formatMonth(pkg.start_month, "short")} to{" "}
-                  {formatMonth(addMonths(pkg.start_month, firstMonths - 1), "short")}), {naira(monthly)} each
-                </>
-              )}
-              . Pay by card, bank transfer or USSD on Paystack&apos;s secure checkout.
-            </>
-          ),
-        },
-    {
-      title: "Get your customer ID",
-      body: <>As soon as Paystack confirms your payment, we email your receipt and your Luxuriate customer ID. Your dashboard opens straight away.</>,
-    },
-    remaining > 0
-      ? {
-          title: `Pay ${naira(monthly)} a month`,
-          body: regOnly ? (
-            <>
-              {n} payments, due by the {ordinal(pkg.due_day)} of each month from {formatMonth(pkg.start_month)} to {formatMonth(end)}. We email a
-              reminder before each due date, and you can pay ahead any time.
-            </>
-          ) : (
-            <>
-              {remaining} more {remaining === 1 ? "payment" : "payments"}, due by the {ordinal(pkg.due_day)} of each month from{" "}
-              {formatMonth(nextMonth)} to {formatMonth(end)}. We email a reminder before each due date, and you can pay ahead any time.
-            </>
-          ),
-        }
-      : {
-          title: "No more monthly payments",
-          body: <>Joining this late, your first payment covers the whole cycle, so there&apos;s nothing more to pay.</>,
-        },
-    {
-      title: `Collect your ${pkg.name} package`,
-      body: (
-        <>
-          After your final payment in {formatMonth(end)}, we buy and pack your foodstuff and keep you posted until it&apos;s ready at your
-          collection point.
-          {pkg.savings_return_kobo > 0 && <> You also receive your {naira(pkg.savings_return_kobo)} savings return.</>}
-        </>
-      ),
-    },
+      ? { when: "Today", what: `${naira(fee)} to register`, note: `Add ${firstLabel} now (${naira(monthly * firstMonths)}) or later`, tone: "start" }
+      : { when: "Today", what: naira(firstPayment), note: `Registration and ${firstLabel}`, tone: "start" },
+    ...planRows(pkg, hubNames),
   ];
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      <D.Close
-        className="absolute right-5 top-5 z-10 hidden size-9 items-center justify-center rounded-full text-ink-400 transition hover:bg-sand hover:text-ink-800 lg:flex"
-        aria-label="Close"
-      >
-        <X className="size-4" />
-      </D.Close>
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* top bar: back to the list on phones, close everywhere */}
+      <div className="flex shrink-0 items-center justify-between px-3 pt-3 lg:absolute lg:right-4 lg:top-4 lg:z-10 lg:p-0">
+        <button
+          type="button"
+          onClick={onBack}
+          className="flex h-10 items-center gap-1.5 rounded-full px-3 text-[0.875rem] font-medium text-ink-700 transition hover:bg-ink-900/5 lg:hidden"
+        >
+          <ArrowLeft className="size-4" /> All packages
+        </button>
+        <CloseButton />
+      </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {/* heading and figures */}
-        <div className="border-b border-ink-900/[0.07] px-5 pb-6 pt-6 sm:px-8 lg:px-10 lg:pt-9">
-          <div className="flex flex-wrap items-center gap-2.5 pr-10">
-            <span aria-hidden className={cn("size-2.5 rounded-full", theme.dot)} />
-            <p className="font-mono text-[0.6875rem] font-medium uppercase tracking-[0.16em] text-ink-500">
-              {pkg.cycle_year} package · {pkg.package_items.length} items
-            </p>
-            {pkg.badge && (
-              <span className="rounded-full bg-ink-950 px-2.5 py-1 font-mono text-[0.5625rem] font-medium uppercase tracking-[0.14em] text-cream">
-                {pkg.badge}
-              </span>
-            )}
-          </div>
-          <h3 className="mt-3 text-[clamp(2rem,4vw,2.9rem)] font-extrabold leading-none tracking-[-0.045em] text-ink-950">{pkg.name}</h3>
-          {pkg.tagline && <p className="mt-3 max-w-xl text-[1rem] leading-relaxed text-ink-500">{pkg.tagline}</p>}
+        <div className="animate-fade-in px-5 pb-10 pt-3 sm:px-8 lg:px-11 lg:pt-10">
+          {/* name and price */}
+          {pkg.badge && <p className="text-[0.8125rem] font-medium text-honey-700">{pkg.badge}</p>}
+          <h3 className="text-[2rem] font-semibold leading-tight tracking-[-0.04em] text-ink-950 sm:text-[2.25rem]">{pkg.name}</h3>
+          {pkg.tagline && <p className="mt-1.5 max-w-xl text-[0.9375rem] leading-relaxed text-ink-500">{pkg.tagline}</p>}
 
-          <dl className="mt-7 grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-ink-900/[0.08] ring-1 ring-ink-900/[0.08] sm:grid-cols-4">
-            {[
-              { k: "Monthly", v: naira(monthly), sub: `${n} payments` },
-              regOnly
-                ? { k: "Start from", v: naira(fee), sub: `or ${naira(firstPayment)} with ${firstMonths === 1 ? "month 1" : `${firstMonths} months`}`, hi: true }
-                : { k: "Pay today", v: naira(firstPayment), sub: `${naira(fee)} + ${firstMonths === 1 ? "month 1" : `${firstMonths} months`}`, hi: true },
-              { k: "Total contributions", v: naira(monthly * n), sub: `${formatMonth(pkg.start_month, "short")} – ${formatMonth(end, "short")}` },
-              pkg.savings_return_kobo > 0
-                ? { k: "Savings return", v: naira(pkg.savings_return_kobo), sub: "paid back to you" }
-                : { k: "Registration", v: naira(fee), sub: "one time only" },
-            ].map((f) => (
-              <div key={f.k} className={cn("p-4", f.hi ? "bg-honey-50" : "bg-paper")}>
-                <dt className="font-mono text-[0.5625rem] font-medium uppercase tracking-[0.16em] text-ink-400">{f.k}</dt>
-                <dd className={cn("mt-2 font-mono text-[1.25rem] font-medium tracking-[-0.04em]", f.hi ? "text-forest-700" : "text-ink-950")}>{f.v}</dd>
-                <dd className="mt-1 text-[0.75rem] text-ink-500">{f.sub}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-
-        <div className="grid gap-10 px-5 py-8 sm:px-8 lg:grid-cols-[1.25fr_1fr] lg:gap-12 lg:px-10">
-          {/* how to join this package */}
-          <section>
-            <h4 className="text-[1.125rem] font-bold tracking-[-0.02em] text-ink-950">How to join {pkg.name}</h4>
-            <ol className="mt-5">
-              {steps.map((s, i) => (
-                <li key={s.title} className="relative flex gap-4 pb-6 last:pb-0">
-                  {i < steps.length - 1 && <span aria-hidden className="absolute left-[0.9rem] top-8 h-[calc(100%-2rem)] w-px bg-ink-900/10" />}
-                  <span
-                    className={cn(
-                      "relative flex size-[1.85rem] shrink-0 items-center justify-center rounded-full font-mono text-[0.75rem] font-medium",
-                      i === 1 ? "bg-forest-700 text-cream" : "bg-sand text-ink-700 ring-1 ring-inset ring-ink-900/[0.06]",
-                    )}
-                  >
-                    {i + 1}
-                  </span>
-                  <div className="min-w-0 pt-0.5">
-                    <p className="text-[0.9375rem] font-semibold text-ink-950">{s.title}</p>
-                    <p className="mt-1 text-[0.875rem] leading-relaxed text-ink-500">{s.body}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </section>
+          <p className="mt-6 flex items-baseline gap-2">
+            <span className="tnum text-[2.5rem] font-semibold leading-none tracking-[-0.045em] text-ink-950">{naira(monthly)}</span>
+            <span className="text-[0.9375rem] text-ink-500">a month</span>
+          </p>
+          <p className="mt-3 text-[0.875rem] text-ink-500">
+            {n} payments, {contributionPeriod(pkg.start_month, n)} · {naira(monthly * n)} in all
+            {pkg.savings_return_kobo > 0 && <> · {naira(pkg.savings_return_kobo)} back to you</>}
+          </p>
 
           {/* what's in the box */}
-          <section>
-            <h4 className="text-[1.125rem] font-bold tracking-[-0.02em] text-ink-950">What&apos;s in the box</h4>
-            <ul className="mt-5 space-y-2.5 text-[0.875rem]">
+          <section aria-labelledby="in-the-box" className="mt-9">
+            <h4 id="in-the-box" className="text-[1rem] font-semibold tracking-[-0.015em] text-ink-950">
+              What&apos;s in the box <span className="font-normal text-ink-400">· {pkg.package_items.length} items</span>
+            </h4>
+            <ul className="mt-3 grid sm:grid-cols-2 sm:gap-x-10">
               {pkg.package_items.map((item) => (
-                <li key={item.id} className="flex items-baseline">
-                  <span className="truncate text-ink-700">{item.name}</span>
-                  <span className="leader" />
-                  <span className="shrink-0 font-mono text-[0.75rem] text-ink-950">{qtyLabel(item.quantity, item.unit)}</span>
+                <li key={item.id} className="flex items-baseline justify-between gap-4 border-b border-ink-900/[0.06] py-2.5 text-[0.875rem]">
+                  <span className="min-w-0 text-ink-800">{item.name}</span>
+                  <span className="tnum shrink-0 text-ink-500">{qtyLabel(item.quantity, item.unit)}</span>
                 </li>
               ))}
             </ul>
             {pkg.savings_return_kobo > 0 && (
-              <p className="mt-5 flex items-start gap-2 rounded-xl bg-honey-50 p-3.5 text-[0.8125rem] leading-relaxed text-honey-700 ring-1 ring-inset ring-honey-200">
-                <Check className="mt-0.5 size-3.5 shrink-0" strokeWidth={3} />
-                Plus a {naira(pkg.savings_return_kobo)} savings return, paid to you separately once your contributions are complete.
+              <p className="mt-4 flex items-start gap-2.5 text-[0.8125rem] leading-relaxed text-ink-600">
+                <Gift className="mt-0.5 size-4 shrink-0 text-honey-600" />
+                Plus {naira(pkg.savings_return_kobo)} paid back to you once your contributions are complete.
               </p>
             )}
+          </section>
+
+          {/* how the payments run */}
+          <section aria-labelledby="how-you-pay" className="mt-10 rounded-2xl bg-paper p-5 ring-1 ring-inset ring-ink-900/[0.05] sm:p-6">
+            <h4 id="how-you-pay" className="text-[1rem] font-semibold tracking-[-0.015em] text-ink-950">
+              How you&apos;ll pay
+            </h4>
+            <ol className="mt-5 lg:grid lg:auto-cols-fr lg:grid-flow-col lg:gap-5">
+              {rows.map((r, i) => (
+                <li key={`${r.when}-${i}`} className="relative flex gap-3.5 pb-5 last:pb-0 lg:block lg:pb-0">
+                  {i < rows.length - 1 && (
+                    <>
+                      <span aria-hidden className="absolute left-[0.3125rem] top-4 h-[calc(100%-0.75rem)] w-px bg-ink-900/10 lg:hidden" />
+                      <span aria-hidden className="absolute -right-5 left-5 top-[0.59rem] hidden h-px bg-ink-900/10 lg:block" />
+                    </>
+                  )}
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "relative mt-[0.3125rem] block size-[0.6875rem] shrink-0 rounded-full lg:mt-1",
+                      r.tone === "start" ? "bg-forest-600" : r.tone === "together" ? "bg-honey-500" : r.tone === "end" ? "bg-ink-900" : "bg-ink-300",
+                    )}
+                  />
+                  <div className="min-w-0 lg:mt-3">
+                    <p className="text-[0.75rem] font-medium text-ink-400">{r.when}</p>
+                    <p className="tnum mt-0.5 text-[0.9375rem] font-semibold leading-snug text-ink-900">{r.what}</p>
+                    {r.note && <p className="mt-0.5 text-[0.8125rem] leading-snug text-ink-500">{r.note}</p>}
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-5 border-t border-ink-900/[0.07] pt-4 text-[0.8125rem] leading-relaxed text-ink-500">
+              Pay by card, bank transfer or USSD. We email you before each due date, and you can pay ahead any time.
+            </p>
           </section>
         </div>
       </div>
 
       {/* action */}
-      <div className="flex flex-col gap-3 border-t border-ink-900/[0.08] bg-paper/90 px-5 py-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-10">
-        {closed ? (
-          <p className="text-[0.875rem] text-ink-500">Registration for this package is closed for the {pkg.cycle_year} cycle.</p>
-        ) : regOnly ? (
-          <p className="text-[0.8125rem] text-ink-500">
-            Register today for <span className="font-mono font-medium text-ink-950">{naira(fee)}</span>, then{" "}
-            <span className="font-mono font-medium text-ink-950">{naira(monthly)}</span> a month.
-          </p>
-        ) : (
-          <p className="text-[0.8125rem] text-ink-500">
-            You&apos;ll pay <span className="font-mono font-medium text-ink-950">{naira(firstPayment)}</span> today, then{" "}
-            {remaining > 0 ? (
-              <>
-                <span className="font-mono font-medium text-ink-950">{naira(monthly)}</span> a month.
-              </>
-            ) : (
-              <>nothing more.</>
-            )}
-          </p>
-        )}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          <Link href={`/packages/${pkg.slug}`} onClick={onClose} className="group text-[0.875rem] font-semibold text-ink-700">
-            <span className="border-b border-ink-900/20 pb-0.5 transition-colors group-hover:border-ink-900">Full details</span>
-            <ArrowUpRight className="ml-1 inline size-3.5" />
-          </Link>
-          {!closed && (
-            <Button asChild variant="ink" size="lg" className="h-12 rounded-xl px-6">
-              <Link href={`/join/${pkg.slug}`} onClick={onClose}>
-                Join {pkg.name} <ArrowRight />
-              </Link>
-            </Button>
+      <div className="flex shrink-0 items-center gap-4 border-t border-ink-900/[0.07] bg-white px-5 py-3.5 sm:px-8 lg:px-11 lg:py-4">
+        <div className="min-w-0 flex-1">
+          {closed ? (
+            <p className="text-[0.875rem] text-ink-500">Sign-ups for {pkg.name} are closed for {pkg.cycle_year}.</p>
+          ) : (
+            <>
+              <p className="text-[0.75rem] text-ink-500">Start today with</p>
+              <p className="tnum text-[1.125rem] font-semibold tracking-[-0.02em] text-ink-950">
+                {naira(regOnly ? fee : firstPayment)}
+                {regOnly && <span className="ml-1.5 text-[0.8125rem] font-normal tracking-normal text-ink-500">registration</span>}
+              </p>
+            </>
           )}
         </div>
+        <Link
+          href={`/packages/${pkg.slug}`}
+          onClick={onClose}
+          className="hidden text-[0.875rem] font-medium text-ink-600 underline-offset-4 transition hover:text-ink-950 hover:underline sm:block"
+        >
+          Full details
+        </Link>
+        {closed ? (
+          <Button asChild variant="secondary" size="lg" className="h-12 rounded-xl px-5 sm:hidden">
+            <Link href={`/packages/${pkg.slug}`} onClick={onClose}>
+              Full details
+            </Link>
+          </Button>
+        ) : (
+          <Button asChild variant="ink" size="lg" className="h-12 rounded-xl px-5 sm:px-6">
+            <Link href={`/join/${pkg.slug}`} onClick={onClose}>
+              Join {pkg.name} <ArrowRight />
+            </Link>
+          </Button>
+        )}
       </div>
     </div>
   );

@@ -20,5 +20,5 @@ export default function MarketingLayout({ children }: LayoutProps<"/">) {
 /** The "View our packages" modal, available on every public page. */
 async function Packages() {
   const [{ packages }, points, registrationOnly] = await Promise.all([getCatalog(), getCollectionPoints(), membershipReadyForSite()]);
-  return <PackageBrowser packages={packages} hubs={points.length} registrationOnly={registrationOnly} />;
+  return <PackageBrowser packages={packages} hubNames={points.map((p) => p.name)} registrationOnly={registrationOnly} />;
 }
