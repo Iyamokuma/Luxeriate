@@ -112,15 +112,17 @@ export default async function HomePage() {
                 Choose a package, pay a little each month through Paystack, and collect a full year&apos;s foodstuff in one go.
                 Every naira is tracked, receipted and verified.
               </p>
-              <div className="mt-9 flex animate-fade-up flex-wrap items-center gap-x-7 gap-y-4 [animation-delay:240ms]">
+              <div className="mt-9 flex animate-fade-up flex-wrap items-center gap-3 [animation-delay:240ms]">
                 <Button asChild variant="ink" size="lg" className="h-[3.25rem] rounded-xl px-6">
                   <Link href="/join">
                     Join us <ArrowRight />
                   </Link>
                 </Button>
-                <Link href="#who-we-are" className="group text-[0.9375rem] font-semibold text-ink-800">
-                  <span className="border-b border-ink-900/25 pb-0.5 transition-colors group-hover:border-ink-900">Who we are</span>
-                </Link>
+                {packages.length > 0 && (
+                  <PackagesButton variant="secondary" className="h-[3.25rem] rounded-xl px-6">
+                    View packages
+                  </PackagesButton>
+                )}
               </div>
               {packages.length > 0 && (
                 <dl className="mt-14 grid max-w-[27rem] animate-fade-up grid-cols-3 gap-6 [animation-delay:320ms]">
@@ -253,23 +255,21 @@ export default async function HomePage() {
         <div className="mx-auto max-w-[77.5rem] px-4 sm:px-6 lg:px-8">
           <div className="grid gap-8 lg:grid-cols-[1fr_auto] lg:items-end">
             <div>
-              <SectionLabel index="03" label="Our packages" />
+              <SectionLabel index="03" label="Packages" />
               <h2 className="mt-5 text-[clamp(2.25rem,4.6vw,3.6rem)] font-bold leading-[1.02] tracking-[-0.045em] text-ink-950">
-                {packages.length > 0 ? (
-                  <>
-                    {word(packages.length)} packages.
-                    <br />
-                    <span className="text-ink-400">One for every kitchen.</span>
-                  </>
-                ) : (
-                  <>Packages are on their way.</>
-                )}
+                {packages.length > 0 ? "Our packages" : "Packages are on their way."}
               </h2>
-              <p className="mt-5 max-w-xl text-[1.0625rem] leading-[1.7] text-ink-500">
-                {packages.length > 0
-                  ? `From ${naira(cheapest)} a month, each with a one-time ${naira(fee)} registration. Open any package to see what's in it and exactly how to join.`
-                  : "The new cycle's packages will be listed here shortly."}
-              </p>
+              {packages.length > 0 ? (
+                <>
+                  <p className="mt-3 text-[clamp(1.25rem,2vw,1.5rem)] font-semibold tracking-[-0.025em] text-ink-400">Select a package</p>
+                  <p className="mt-4 max-w-xl text-[1.0625rem] leading-[1.7] text-ink-500">
+                    {word(packages.length)} packages from {naira(cheapest)} a month, each with a one-time {naira(fee)} registration. Tap any
+                    package to see everything inside it and what you pay to start.
+                  </p>
+                </>
+              ) : (
+                <p className="mt-5 max-w-xl text-[1.0625rem] leading-[1.7] text-ink-500">The new cycle&apos;s packages will be listed here shortly.</p>
+              )}
             </div>
             {packages.length > 0 && (
               <PackagesButton className="h-[3.25rem] w-full rounded-xl px-6 sm:w-auto">
@@ -284,7 +284,7 @@ export default async function HomePage() {
                 <li key={p.id} className="border-b border-ink-900/[0.08]">
                   <PackagesTrigger
                     slug={p.slug}
-                    className="group flex w-full items-center gap-4 py-5 text-left outline-none focus-visible:bg-sand/60"
+                    className="group flex w-full items-center gap-4 rounded-xl py-5 text-left outline-none transition-colors hover:bg-sand/40 focus-visible:bg-sand/60 sm:-mx-3 sm:w-[calc(100%+1.5rem)] sm:px-3"
                   >
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-baseline gap-x-2.5">
@@ -300,8 +300,8 @@ export default async function HomePage() {
                       <span className="block text-[1.125rem] font-semibold tracking-[-0.03em] text-ink-950">{naira(p.monthly_amount_kobo)}</span>
                       <span className="block text-[0.75rem] text-ink-400">a month</span>
                     </span>
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-400 transition-colors group-hover:bg-ink-950 group-hover:text-cream">
-                      <ArrowRight className="size-4" />
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-forest-50 px-3.5 py-2 text-[0.8125rem] font-semibold text-forest-700 transition-colors group-hover:bg-forest-700 group-hover:text-cream">
+                      View <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
                     </span>
                   </PackagesTrigger>
                 </li>
