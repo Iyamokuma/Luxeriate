@@ -2,7 +2,8 @@ import { CalendarClock, MapPin, PackageOpen } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { FulfilmentTracker } from "@/components/dashboard/fulfilment-tracker";
 import { FULFILMENT_LABEL } from "@/lib/constants";
-import { formatDateTime, formatMonth, quantity } from "@/lib/format";
+import { formatDateTime, formatMonth } from "@/lib/format";
+import { qtyLabel } from "@/lib/quantity";
 import type { EnrollmentOverview, PackageItem } from "@/types/db";
 
 /** What the customer is saving for, and where their package is on its way to them. */
@@ -40,7 +41,7 @@ export function Basket({ e, items, lastMonth }: { e: EnrollmentOverview; items: 
                     <span className="text-ink-800">{i.name}</span>
                     <span className="leader" aria-hidden />
                     <span className="tnum whitespace-nowrap font-mono text-[0.8125rem] font-medium text-ink-900">
-                      {quantity(i.quantity)} {i.unit}
+                      {qtyLabel(i.quantity, i.unit)}
                     </span>
                   </li>
                 ))}

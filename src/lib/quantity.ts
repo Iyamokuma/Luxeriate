@@ -26,15 +26,25 @@ const SINGULAR: Record<string, string> = {
   cups: "cup",
   baskets: "basket",
   paints: "paint",
+  bunches: "bunch",
+  tubs: "tub",
+  "custard rubbers": "custard rubber",
 };
 
-/** "50 kg", "25 L", "1 carton", "12 tins" */
+const FRACTIONS: Record<string, string> = { "0.25": "¼", "0.5": "½", "0.75": "¾" };
+
+/** The unit for an item that comes in the box with no set quantity (spices, onions, stockfish). */
+export const INCLUDED = "included";
+
+/** "50 kg", "25 L", "1 carton", "12 tins", "½ carton", "Included" */
 export function qtyLabel(q: number | string, unit: string | null | undefined) {
   const n = Number(q);
   const u = (unit ?? "").trim();
-  if (!u) return quantity(n);
   const lower = u.toLowerCase();
-  if (SHORT[lower]) return `${quantity(n)} ${SHORT[lower]}`;
-  if (n === 1 && SINGULAR[lower]) return `1 ${SINGULAR[lower]}`;
-  return `${quantity(n)} ${u}`;
+  if (lower === INCLUDED) return "Included";
+  const num = FRACTIONS[String(n)] ?? quantity(n);
+  if (!u) return num;
+  if (SHORT[lower]) return `${num} ${SHORT[lower]}`;
+  if (n <= 1 && SINGULAR[lower]) return `${num} ${SINGULAR[lower]}`;
+  return `${num} ${u}`;
 }

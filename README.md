@@ -69,7 +69,7 @@ Customers choose a foodstuff package, register, pay monthly contributions throug
 4. **Authentication → Sign In / Providers:** turn **off** "Allow new users to sign up". Customer accounts are created by the server during registration, and staff by invitation, so public sign-ups aren't needed.
 5. **Project Settings → API:** copy the URL, the publishable (anon) key and the secret (service role) key into `.env.local`.
 
-> **Starter data.** The nine package names, monthly prices and the ₦3,000 registration fee in `seed.sql` are Luxuriate's real 2027 prices; the food items and savings returns are still placeholders from the proposal, so replace them in **Admin → Packages** before launch. The two collection points (Port Harcourt: New Market, Borokiri; Benin City: No. 53 PZ Road, off Sapele Road), Luxuriate's terms and conditions and the official contact details (07036928121, 08062352244, luxuriateenterprise@gmail.com) are set by migration `20261206000200_locations_terms_contacts.sql`. It switches the old placeholder hubs off and only fills contact fields that are empty. All of it stays editable in **Admin → Settings**.
+> **Starter data.** The ten 2027 packages in `seed.sql` (names, monthly prices, contents and savings returns, with the ₦3,000 registration fee) are Luxuriate's real list, supplied on 9 December 2026. They stay editable in **Admin → Packages**; items with no set quantity (spices, onions, stockfish) use the unit `included`. The two collection points (Port Harcourt: New Market, Borokiri; Benin City: No. 53 PZ Road, off Sapele Road), Luxuriate's terms and conditions and the official contact details (07036928121, 08062352244, luxuriateenterprise@gmail.com) are set by migration `20261206000200_locations_terms_contacts.sql`. It switches the old placeholder hubs off and only fills contact fields that are empty. All of it stays editable in **Admin → Settings**.
 
 ## 2. Environment variables
 
@@ -191,7 +191,7 @@ Set `PAYSTACK_TEST_MODE=true` and leave `PAYSTACK_SECRET_KEY` empty. Checkout th
 ```
 supabase/
   migrations/      schema, business logic (SQL functions), RLS & views, email templates
-  seed.sql         placeholder packages, collection points and draft terms
+  seed.sql         the real 2027 packages and the two collection points
 scripts/
   test-db.ts       database test-suite (PGlite)
   create-owner.ts  create or promote the owner account

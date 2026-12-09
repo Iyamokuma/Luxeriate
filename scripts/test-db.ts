@@ -219,7 +219,7 @@ async function main() {
   await test("anonymous visitors can read the catalogue only", async () => {
     await as("anon");
     const p = await all(`select id from public.packages`);
-    assert.equal(p.length, 9);
+    assert.equal(p.length, 10);
     await assert.rejects(db.query(`select id from public.enrollments`), /permission denied/);
     await assert.rejects(db.query(`select id from public.profiles`), /permission denied/);
   });
@@ -261,9 +261,12 @@ async function main() {
 
   await test("procurement multiplies items by customers", async () => {
     const rows = await all<{ item_name: string; unit: string; total_quantity: string; customers: string }>(`select * from public.procurement_totals(2027)`);
-    const rice = rows.find((r) => r.item_name === "Rice (parboiled)")!;
-    assert.equal(Number(rice.total_quantity), 100); // 50 kg (Diamond Pro) + 50 kg (Gold)
+    const rice = rows.find((r) => r.item_name === "Rice (50kg bag)")!;
+    assert.equal(Number(rice.total_quantity), 2); // a 50kg bag each for Diamond Pro and Gold
     assert.equal(Number(rice.customers), 2);
+    const oil = rows.find((r) => r.item_name === "Groundnut oil")!;
+    assert.equal(Number(oil.total_quantity), 11); // 6 litres (Diamond Pro) + 5 litres (Gold)
+    assert.equal(oil.unit, "litres");
   });
 
   await test("reports and leaderboard run", async () => {
@@ -275,7 +278,7 @@ async function main() {
     assert.equal(w.length, 12);
     assert.equal(w.reduce((s, r) => s + Number(r.total_kobo), 0), total);
     const b = await all<{ package_name: string; customers: string }>(`select * from public.report_package_balances(2027)`);
-    assert.equal(b.length, 9);
+    assert.equal(b.length, 10); // one row per 2027 package
     const l = await all<{ referral_code: string; referred_count: string }>(`select * from public.referral_leaderboard(2027)`);
     assert.equal(l[0].referral_code, "FUNMI2027");
     assert.equal(Number(l[0].referred_count), 1);
@@ -296,7 +299,7 @@ async function main() {
 
   await test("savings return is marked paid once", async () => {
     const r = (await one<{ r: Record<string, unknown> }>(`select public.mark_savings_return_paid($1, 'TRF-889') as r`, [funmiEnrollment]))!.r;
-    assert.equal(Number(r.savings_return_kobo), 3_000_000);
+    assert.equal(Number(r.savings_return_kobo), 10_000_000); // Diamond Pro: ₦100,000 back
     await assert.rejects(db.query(`select public.mark_savings_return_paid($1)`, [funmiEnrollment]), /SAVINGS_NOT_PENDING/);
   });
 
@@ -346,16 +349,16 @@ async function main() {
 
   await test("procurement narrows to one package and to customers who have paid a month", async () => {
     await as("authenticated", owner);
-    const riceOf = (rows: { item_name: string; total_quantity: string; customers: string }[]) => rows.find((r) => r.item_name === "Rice (parboiled)");
+    const oilOf = (rows: { item_name: string; total_quantity: string; customers: string }[]) => rows.find((r) => r.item_name === "Groundnut oil");
     const everyone = await all<{ item_name: string; total_quantity: string; customers: string }>(`select * from public.procurement_totals(2027)`);
-    assert.equal(Number(riceOf(everyone)!.total_quantity), 125); // 50 Diamond Pro + 50 Gold + 25 Bronze (registration only)
+    assert.equal(Number(oilOf(everyone)!.total_quantity), 14); // litres: 6 Diamond Pro + 5 Gold + 3 Bronze (registration only)
     const paying = await all<{ item_name: string; total_quantity: string; customers: string }>(
       `select * from public.procurement_totals(2027, array['active','completed']::public.enrollment_status[], null, 1)`);
-    assert.equal(Number(riceOf(paying)!.total_quantity), 100);
+    assert.equal(Number(oilOf(paying)!.total_quantity), 11);
     const bronze = await all<{ item_name: string; total_quantity: string; customers: string }>(
       `select * from public.procurement_totals(2027, array['active','completed']::public.enrollment_status[], $1::uuid)`, [await pkg("bronze")]);
-    assert.equal(Number(riceOf(bronze)!.total_quantity), 25);
-    assert.equal(Number(riceOf(bronze)!.customers), 1);
+    assert.equal(Number(oilOf(bronze)!.total_quantity), 3);
+    assert.equal(Number(oilOf(bronze)!.customers), 1);
     const bronzePaying = await all(
       `select * from public.procurement_totals(2027, array['active','completed']::public.enrollment_status[], $1::uuid, 1)`, [await pkg("bronze")]);
     assert.equal(bronzePaying.length, 0);

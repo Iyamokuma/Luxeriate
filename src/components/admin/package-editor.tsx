@@ -20,7 +20,7 @@ import type { PackageWithItems } from "@/types/db";
 
 type Item = { key: string; name: string; quantity: string; unit: string };
 
-const UNITS = ["kg", "litres", "packs", "tins", "cartons", "tubers", "bags", "bottles", "crates", "pieces", "sachets"];
+const UNITS = ["kg", "litres", "packs", "tins", "cartons", "tubers", "bags", "bunches", "custard rubbers", "bottles", "crates", "pieces", "sachets", "included"];
 
 const slugify = (s: string) =>
   s
