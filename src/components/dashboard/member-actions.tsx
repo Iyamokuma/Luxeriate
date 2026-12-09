@@ -12,15 +12,31 @@ import { naira } from "@/lib/format";
 import { startRegistrationAction } from "@/app/dashboard/actions";
 
 /** Pay the registration fee on its own, straight from the dashboard. */
-export function PayRegistrationButton({ feeKobo }: { feeKobo: number }) {
+export function PayRegistrationButton({
+  feeKobo,
+  label,
+  variant = "leaf",
+  size = "lg",
+  block,
+  className,
+}: {
+  feeKobo: number;
+  label?: string;
+  variant?: React.ComponentProps<typeof Button>["variant"];
+  size?: React.ComponentProps<typeof Button>["size"];
+  block?: boolean;
+  className?: string;
+}) {
   const [pending, start] = useTransition();
   const { checkout, dialog } = useCheckout();
   return (
     <>
       {dialog}
       <Button
-        variant="leaf"
-        size="lg"
+        variant={variant}
+        size={size}
+        block={block}
+        className={className}
         loading={pending}
         onClick={() =>
           start(async () => {
@@ -28,7 +44,7 @@ export function PayRegistrationButton({ feeKobo }: { feeKobo: number }) {
           })
         }
       >
-        <Lock /> Pay {naira(feeKobo)} registration
+        {variant !== "link" && <Lock />} {label ?? `Pay ${naira(feeKobo)} registration`}
       </Button>
     </>
   );

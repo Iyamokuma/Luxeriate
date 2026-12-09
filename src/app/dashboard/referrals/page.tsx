@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { BadgeCheck, Gift, Send, UserPlus, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +7,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar } from "@/components/ui/avatar";
 import { ReferralShare } from "@/components/dashboard/referral-share";
-import { getSession } from "@/lib/auth";
+import { requireMember } from "@/lib/auth";
 import { getMyEnrollments } from "@/lib/data/customer";
 import { ENROLLMENT_LABEL } from "@/lib/constants";
 import { env } from "@/lib/env";
@@ -32,8 +31,7 @@ export default function ReferralsPage() {
 }
 
 async function ReferralsContent() {
-  const session = await getSession("customer");
-  if (!session) redirect("/login?next=/dashboard/referrals");
+  const session = await requireMember("/dashboard/referrals");
   const [enrollments, { data }] = await Promise.all([getMyEnrollments(session), session.supabase.rpc("my_referrals")]);
   const codes = enrollments.filter((e) => e.referral_code);
   const referrals = (data ?? []) as { referral_code: string; first_name: string; package_name: string; status: keyof typeof ENROLLMENT_LABEL; joined_at: string }[];

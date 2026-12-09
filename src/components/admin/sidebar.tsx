@@ -23,6 +23,7 @@ import {
 import { Logo } from "@/components/ui/logo";
 import { Sheet, SheetContent } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { LogoutButton } from "@/components/dashboard/logout-button";
 
 export type NavKey =
   | "executive" | "overview" | "customers" | "payments" | "packages" | "procurement" | "fulfilment" | "savings"
@@ -161,6 +162,7 @@ export function Sidebar({ allowed, owner, user }: { allowed: NavKey[]; owner?: b
         ) : (
           <p className="eyebrow px-2 text-ink-400">Back office</p>
         )}
+        <LogoutButton team tone="dark" className="mt-3" />
       </div>
     </aside>
   );
@@ -184,6 +186,9 @@ export function MobileNav({ allowed, owner }: { allowed: NavKey[]; owner?: boole
           </div>
           <div className="flex-1 overflow-y-auto py-4">
             <NavList allowed={allowed} owner={owner} onNavigate={() => setOpen(false)} />
+          </div>
+          <div className="border-t border-white/10 p-4">
+            <LogoutButton team tone="dark" />
           </div>
         </SheetContent>
       </Sheet>

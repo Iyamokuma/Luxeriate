@@ -36,7 +36,7 @@ export async function proxy(request: NextRequest) {
   const signedIn = Boolean(data?.claims?.sub);
 
   // /admin itself is the team's sign-in page when signed out
-  const gated = door === "team" ? pathname.startsWith("/admin/") : pathname === "/dashboard" || pathname.startsWith("/dashboard/");
+  const gated = door === "team" ? pathname.startsWith("/admin/") : pathname === "/dashboard" || pathname.startsWith("/dashboard/") || pathname === "/registration";
   if (!signedIn && gated) {
     const login = request.nextUrl.clone();
     login.pathname = door === "team" ? "/admin" : "/login";

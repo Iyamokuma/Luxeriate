@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Download, Receipt } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
-import { getSession } from "@/lib/auth";
+import { requireMember } from "@/lib/auth";
 import { getEnrollmentDetail, getMyEnrollments } from "@/lib/data/customer";
 import { CHANNEL_LABEL, ENROLLMENT_LABEL, INSTALLMENT_LABEL } from "@/lib/constants";
 import { formatDate, formatDateTime, formatMonth, naira, percent, plural } from "@/lib/format";
@@ -34,8 +33,7 @@ export default function PaymentsPage() {
 const stateTone = { paid: "forest", due: "clay", late: "danger", upcoming: "neutral", cancelled: "neutral" } as const;
 
 async function PaymentsContent() {
-  const session = await getSession("customer");
-  if (!session) redirect("/login?next=/dashboard/payments");
+  const session = await requireMember("/dashboard/payments");
   const [enrollments, { data: regData }] = await Promise.all([
     getMyEnrollments(session),
     // a registration paid on its own belongs to no plan

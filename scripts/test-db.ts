@@ -392,11 +392,58 @@ async function main() {
     assert.equal(p!.includes_registration, false);
   });
 
-  await test("after the first month the package is locked", async () => {
+  await test("an upgrade after paying moves the money to the new package and the customer tops up", async () => {
     const p = await one<{ reference: string; amount_kobo: string }>(`select * from public.prepare_payment($1, $2, 1)`, [kemiEnrollment, kemi]);
-    const r = (await one<{ r: Record<string, unknown> }>(`select public.finalize_payment($1, $2) as r`, [p!.reference, p!.amount_kobo]))!.r;
-    assert.equal(r.months_paid, 1);
-    await assert.rejects(db.query(`select public.change_enrollment_package($1, $2, $3)`, [kemiEnrollment, kemi, await pkg("bronze")]), /PLAN_STARTED/);
+    const paid = (await one<{ r: Record<string, unknown> }>(`select public.finalize_payment($1, $2) as r`, [p!.reference, p!.amount_kobo]))!.r;
+    assert.equal(paid.months_paid, 1, "one month of Gold (₦22,500) paid");
+    const r = (await one<{ r: Record<string, unknown> }>(`select public.change_enrollment_package($1, $2, $3) as r`, [kemiEnrollment, kemi, await pkg("platinum")]))!.r;
+    assert.equal(r.direction, "upgrade");
+    assert.equal(Number(r.months_covered), 0, "₦22,500 doesn't cover a ₦26,500 month");
+    assert.equal(Number(r.credit_kobo), 2_250_000, "so it is held as credit");
+    const e = await one<{ monthly_amount_kobo: string; credit_kobo: string; status: string; customer_code: string | null }>(
+      `select monthly_amount_kobo, credit_kobo, status, customer_code from public.enrollments where id = $1`, [kemiEnrollment]);
+    assert.equal(Number(e!.monthly_amount_kobo), 2_650_000);
+    assert.equal(e!.status, "active", "still an active plan");
+    assert.ok(e!.customer_code, "keeps the customer ID");
+    const top = await one<{ amount_kobo: string }>(`select * from public.prepare_payment($1, $2, 1)`, [kemiEnrollment, kemi]);
+    assert.equal(Number(top!.amount_kobo), 400_000, "only the ₦4,000 difference to finish month 1");
+    const ev = await one<{ title: string }>(`select title from public.enrollment_events where enrollment_id = $1 and kind = 'package_changed' order by created_at desc limit 1`, [kemiEnrollment]);
+    assert.equal(ev!.title, "Upgraded to Platinum");
+  });
+
+  await test("a downgrade covers more months of the cheaper package, with the rest as credit", async () => {
+    const r = (await one<{ r: Record<string, unknown> }>(`select public.change_enrollment_package($1, $2, $3) as r`, [kemiEnrollment, kemi, await pkg("bronze")]))!.r;
+    assert.equal(r.direction, "downgrade");
+    assert.equal(Number(r.months_covered), 2, "₦22,500 pays two ₦10,500 months");
+    assert.equal(Number(r.credit_kobo), 150_000);
+    const inst = await all<{ month_index: number; paid: boolean; amount_kobo: string; due_date: string }>(
+      `select month_index, paid_at is not null as paid, amount_kobo, due_date::text from public.installments where enrollment_id = $1 order by month_index`, [kemiEnrollment]);
+    assert.equal(inst.length, 12);
+    assert.deepEqual(inst.slice(0, 3).map((i) => i.paid), [true, true, false]);
+    assert.ok(inst.every((i) => Number(i.amount_kobo) === 1_050_000));
+    assert.equal(inst[11].due_date, "2027-11-20", "December is still paid with November");
+  });
+
+  await test("a change is refused once the money would cover the whole new package, or after six months", async () => {
+    await as("postgres");
+    const wale = await mkUser("wale@example.com", "Wale Ade");
+    await as("service_role");
+    const enr = (await one<{ id: string }>(`select public.create_enrollment($1, $2, $3) as id`, [wale, await pkg("gold"), portHarcourt]))!.id;
+    await as("postgres");
+    await db.query(`update public.enrollments set status = 'active' where id = $1`, [enr]);
+    await db.query(`update public.installments set paid_at = now() where enrollment_id = $1 and month_index <= 6`, [enr]);
+    await as("service_role");
+    // six Gold months (₦135,000) is more than all of Student (₦102,000)
+    await assert.rejects(db.query(`select public.change_enrollment_package($1, $2, $3)`, [enr, wale, await pkg("student")]), /PAID_TOO_MUCH/);
+    await as("postgres");
+    await db.query(`create or replace function public.lagos_today() returns date language sql stable set search_path = '' as $f$ select date '2027-07-01' $f$`);
+    try {
+      await as("service_role");
+      await assert.rejects(db.query(`select public.change_enrollment_package($1, $2, $3)`, [enr, wale, await pkg("diamond")]), /CHANGE_WINDOW_CLOSED/);
+    } finally {
+      await as("postgres");
+      await db.query(`create or replace function public.lagos_today() returns date language sql stable set search_path = '' as $f$ select (now() at time zone 'Africa/Lagos')::date $f$`);
+    }
   });
 
   console.log("\nRegistration on its own (membership)");

@@ -4,6 +4,7 @@ import { AdminSignIn } from "@/components/admin/admin-sign-in";
 import { AdminNotices } from "@/components/admin/admin-notices";
 import { CommandSearch } from "@/components/admin/command-search";
 import { UserMenu } from "@/components/dashboard/user-menu";
+import { LogoutButton } from "@/components/dashboard/logout-button";
 import { Logo } from "@/components/ui/logo";
 import { can, getSession, isStaff, type Session } from "@/lib/auth";
 import type { Permission } from "@/lib/constants";
@@ -73,6 +74,7 @@ function Shell({ session, children }: { session: Session; children: React.ReactN
             <div className="flex flex-1 justify-center lg:justify-start">
               <CommandSearch />
             </div>
+            <LogoutButton team compact />
             <UserMenu name={session.profile.full_name || session.email} email={session.email} admin />
           </div>
         </header>

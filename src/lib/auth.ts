@@ -49,6 +49,28 @@ export async function requireUser(next = "/dashboard") {
   return session;
 }
 
+/** Has this customer's registration fee been confirmed? Until it is, their account isn't open. */
+export function isRegistered(profile: Pick<Profile, "registration_paid_at"> | null | undefined) {
+  return Boolean(profile?.registration_paid_at);
+}
+
+/**
+ * Gate for every customer dashboard page: signed in at the customer door, and
+ * the registration fee confirmed. Anyone who hasn't paid it yet is sent to
+ * /registration to finish opening their account; there is no dashboard before.
+ * `forward` carries payment notices (?payment=pending) along.
+ */
+export async function requireMember(next = "/dashboard", forward?: URLSearchParams) {
+  const session = await getSession("customer");
+  if (!session) redirect(`/login?next=${encodeURIComponent(next)}`);
+  if (isStaff(session.profile)) redirect("/admin");
+  if (!isRegistered(session.profile)) {
+    const q = forward?.toString();
+    redirect(q ? `/registration?${q}` : "/registration");
+  }
+  return session;
+}
+
 /** Staff gate for admin pages and actions. */
 export async function requireStaff(permission?: Permission) {
   const session = await getSession("team");

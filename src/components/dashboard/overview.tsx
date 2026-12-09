@@ -8,7 +8,7 @@ import { ProgressRing } from "@/components/ui/progress";
 import { Basket } from "@/components/dashboard/basket";
 import { JourneyChart } from "@/components/dashboard/journey-chart";
 import { MonthGrid } from "@/components/dashboard/month-grid";
-import { PlanHero } from "@/components/dashboard/plan-hero";
+import { PlanHero, type ChangeOptions } from "@/components/dashboard/plan-hero";
 import { ReferralShare } from "@/components/dashboard/referral-share";
 import { Timeline } from "@/components/dashboard/timeline";
 import { PaymentFeedback } from "@/components/dashboard/welcome";
@@ -29,6 +29,7 @@ export function DashboardOverview({
   items,
   profile,
   payParam,
+  change,
 }: {
   name: string;
   enrollments: EnrollmentOverview[];
@@ -39,6 +40,7 @@ export function DashboardOverview({
   items: PackageItem[];
   profile: Pick<Profile, "dva_account_number" | "dva_bank_name" | "dva_account_name">;
   payParam: boolean;
+  change?: ChangeOptions | null;
 }) {
   const today = lagosToday();
   const s = standing(e, installments, today);
@@ -120,6 +122,7 @@ export function DashboardOverview({
         standing={s}
         record={record}
         payParam={payParam}
+        change={change}
       />
 
       {done && <Basket e={e} items={items} lastMonth={lastMonth} />}

@@ -2,8 +2,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Logo } from "@/components/ui/logo";
 import { DashboardNav, MobileTabBar } from "@/components/dashboard/nav";
+import { LogoutButton } from "@/components/dashboard/logout-button";
 import { UserMenu } from "@/components/dashboard/user-menu";
-import { getSession } from "@/lib/auth";
+import { getSession, isRegistered, isStaff } from "@/lib/auth";
 
 export default function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
   return (
@@ -13,16 +14,37 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
           <Link href="/dashboard" aria-label="Dashboard home">
             <Logo />
           </Link>
-          <DashboardNav />
-          <Suspense fallback={<div className="size-9 rounded-full bg-sand" />}>
-            <AccountMenu />
+          <Suspense fallback={null}>
+            <MemberOnly>
+              <DashboardNav />
+            </MemberOnly>
           </Suspense>
+          <div className="flex items-center gap-2">
+            <LogoutButton compact />
+            <Suspense fallback={<div className="size-9 rounded-full bg-sand" />}>
+              <AccountMenu />
+            </Suspense>
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">{children}</main>
-      <MobileTabBar />
+      <Suspense fallback={null}>
+        <MemberOnly>
+          <MobileTabBar />
+        </MemberOnly>
+      </Suspense>
     </div>
   );
+}
+
+/**
+ * The dashboard menus, only once the registration fee is confirmed. This is for
+ * looks: every dashboard page checks for itself (requireMember) and sends
+ * anyone who hasn't paid it to /registration.
+ */
+async function MemberOnly({ children }: { children: React.ReactNode }) {
+  const session = await getSession("customer");
+  return session && !isStaff(session.profile) && isRegistered(session.profile) ? children : null;
 }
 
 async function AccountMenu() {

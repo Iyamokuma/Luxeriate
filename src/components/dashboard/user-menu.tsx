@@ -55,7 +55,7 @@ export function UserMenu({ name, email, admin }: { name: string; email: string; 
         <form action={admin ? "/auth/signout?door=team" : "/auth/signout"} method="post">
           <DropdownItem asChild>
             <button type="submit" className="w-full text-danger-600 [&_svg]:!text-danger-500">
-              <LogOut /> Sign out
+              <LogOut /> Log out
             </button>
           </DropdownItem>
         </form>

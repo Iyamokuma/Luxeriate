@@ -230,17 +230,21 @@ export function PackageBrowser({
             {/* ── select a package ── */}
             <div inert={Boolean(pkg)} className="flex min-h-0 flex-1 flex-col">
               <div className="flex items-start justify-between gap-4 px-5 pb-5 pt-6 sm:px-8 sm:pt-8">
-                <div className="flex items-center gap-4">
-                  <div aria-hidden className="hidden -space-x-3 sm:flex">
+                <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+                  <div aria-hidden className="flex shrink-0 -space-x-2.5 sm:-space-x-3">
                     {[FOOD.luxBox, FOOD.luxYams, FOOD.luxPalmOil].map((ph) => (
-                      <span key={ph.label} className="relative size-12 overflow-hidden rounded-full ring-[3px] ring-paper" style={{ backgroundColor: ph.bg }}>
+                      <span
+                        key={ph.label}
+                        className="relative size-10 overflow-hidden rounded-full shadow-[0_2px_6px_rgb(40_25_10/0.18)] ring-[3px] ring-paper sm:size-12"
+                        style={{ backgroundColor: ph.bg }}
+                      >
                         <Image src={ph.src} alt="" fill sizes="48px" className="object-cover" />
                       </span>
                     ))}
                   </div>
-                  <div>
-                    <D.Title className="text-[1.75rem] font-semibold leading-tight tracking-[-0.035em] text-ink-950 sm:text-[2rem]">Our packages</D.Title>
-                    <p className="mt-0.5 text-[0.9375rem] text-ink-500">Select a package</p>
+                  <div className="min-w-0">
+                    <D.Title className="text-[1.5rem] font-bold leading-tight tracking-[-0.035em] text-ink-950 sm:text-[2rem]">Our packages</D.Title>
+                    <p className="mt-0.5 text-[0.875rem] font-medium text-ink-500 sm:text-[0.9375rem]">Select a package</p>
                   </div>
                 </div>
                 <CloseButton />
@@ -306,22 +310,22 @@ function PackageTile({ pkg, onView }: { pkg: PackageWithItems; onView: (slug: st
       onClick={(e) => onView(pkg.slug, e.currentTarget)}
       aria-label={`View the ${pkg.name} package, ${naira(pkg.monthly_amount_kobo)} a month`}
       className={cn(
-        "group flex h-full w-full items-center gap-4 rounded-2xl bg-white p-4 text-left ring-1 ring-ink-900/[0.07]",
-        "shadow-[0_1px_2px_rgb(20_15_10/0.05)] transition-[transform,box-shadow] duration-200 ease-out",
-        "hover:-translate-y-0.5 hover:shadow-[0_20px_44px_-22px_rgb(40_25_10/0.4)] hover:ring-ink-900/[0.12] active:translate-y-0 active:scale-[0.99]",
+        "group flex h-full w-full items-center gap-4 rounded-[1.25rem] border border-ink-900/[0.1] bg-white p-4 text-left",
+        "shadow-[0_1px_2px_rgb(20_15_10/0.06),0_10px_24px_-16px_rgb(40_25_10/0.3)] transition-[transform,box-shadow,border-color] duration-200 ease-out",
+        "hover:-translate-y-0.5 hover:border-forest-600/40 hover:shadow-[0_24px_48px_-22px_rgb(40_25_10/0.45)] active:translate-y-0 active:scale-[0.99]",
         "sm:flex-col sm:items-stretch sm:gap-0 sm:p-5",
       )}
     >
       <span className="min-w-0 flex-1 sm:flex-none">
         <span className="flex items-center gap-2">
-          <span className="truncate text-[1.0625rem] font-semibold tracking-[-0.02em] text-ink-950">{pkg.name}</span>
+          <span className="truncate text-[1.125rem] font-bold tracking-[-0.02em] text-ink-950 sm:text-[1.25rem]">{pkg.name}</span>
           {pkg.badge && (
-            <span className="hidden shrink-0 rounded-full bg-honey-50 px-2 py-0.5 text-[0.6875rem] font-medium text-honey-700 ring-1 ring-inset ring-honey-200/70 sm:inline">
+            <span className="hidden shrink-0 rounded-full bg-honey-50 px-2 py-0.5 text-[0.6875rem] font-semibold text-honey-700 ring-1 ring-inset ring-honey-200/70 sm:inline">
               {pkg.badge}
             </span>
           )}
         </span>
-        <span className="mt-0.5 block truncate text-[0.8125rem] text-ink-500">
+        <span className="mt-0.5 block truncate text-[0.8125rem] font-medium text-ink-600">
           {pkg.package_items.length} items
           {pkg.badge && <span className="sm:hidden"> · {pkg.badge}</span>}
           {pkg.savings_return_kobo > 0 && <span className="hidden sm:inline"> · {naira(pkg.savings_return_kobo)} back to you</span>}
@@ -329,21 +333,25 @@ function PackageTile({ pkg, onView }: { pkg: PackageWithItems; onView: (slug: st
       </span>
 
       <span className="shrink-0 text-right sm:mt-5 sm:text-left">
-        <span className="tnum block text-[1.0625rem] font-semibold tracking-[-0.02em] text-ink-950 sm:text-[1.75rem] sm:leading-none sm:tracking-[-0.04em]">
+        <span className="tnum block text-[1.1875rem] font-bold tracking-[-0.025em] text-ink-950 sm:text-[2rem] sm:leading-none sm:tracking-[-0.045em]">
           {naira(pkg.monthly_amount_kobo)}
         </span>
-        <span className="block text-[0.75rem] text-ink-400 sm:mt-1.5">a month</span>
+        <span className="block text-[0.75rem] font-medium text-ink-500 sm:mt-1.5 sm:text-[0.8125rem]">a month</span>
       </span>
 
       {/* phones: a round button; larger screens: a labelled one */}
-      <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-forest-700 text-cream sm:hidden">
-        <ChevronRight className="size-4" />
+      <span
+        aria-hidden
+        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-forest-700 text-cream shadow-[0_4px_10px_-4px_rgb(20_44_34/0.6)] sm:hidden"
+      >
+        <ChevronRight className="size-5" strokeWidth={2.5} />
       </span>
-      <span aria-hidden className="mt-5 hidden items-center justify-between border-t border-ink-900/[0.07] pt-4 text-[0.875rem] font-semibold text-forest-700 sm:flex">
+      <span
+        aria-hidden
+        className="mt-5 hidden h-11 items-center justify-center gap-2 rounded-xl bg-forest-700 text-[0.9375rem] font-semibold text-cream shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_6px_16px_-8px_rgb(20_44_34/0.55)] transition-colors duration-200 group-hover:bg-forest-800 sm:flex"
+      >
         View package
-        <span className="flex size-8 items-center justify-center rounded-full bg-forest-50 transition-colors duration-200 group-hover:bg-forest-700 group-hover:text-cream">
-          <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-        </span>
+        <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
       </span>
     </button>
   );
@@ -481,14 +489,14 @@ function PackageCard({
           <div className="grid gap-x-10 gap-y-7 px-5 pb-8 pt-1 sm:px-8 lg:grid-cols-[minmax(0,1fr)_19.5rem] lg:grid-rows-[auto_1fr] lg:px-10 lg:pb-10">
             <div className="min-w-0 lg:col-start-1 lg:row-start-1">
               {/* name and price */}
-              {pkg.badge && <p className="text-[0.8125rem] font-medium text-honey-700">{pkg.badge}</p>}
-              <h3 className="text-[2rem] font-semibold leading-tight tracking-[-0.04em] text-ink-950 sm:text-[2.5rem]">{pkg.name}</h3>
-              {pkg.tagline && <p className="mt-1.5 max-w-xl text-[0.9375rem] leading-relaxed text-ink-500">{pkg.tagline}</p>}
+              {pkg.badge && <p className="text-[0.8125rem] font-semibold text-honey-700">{pkg.badge}</p>}
+              <h3 className="text-[2rem] font-bold leading-tight tracking-[-0.04em] text-ink-950 sm:text-[2.5rem]">{pkg.name}</h3>
+              {pkg.tagline && <p className="mt-1.5 max-w-xl text-[0.9375rem] leading-relaxed text-ink-600">{pkg.tagline}</p>}
               <p className="mt-5 flex items-baseline gap-2">
-                <span className="tnum text-[2.25rem] font-semibold leading-none tracking-[-0.045em] text-ink-950 sm:text-[2.5rem]">{naira(monthly)}</span>
-                <span className="text-[0.9375rem] text-ink-500">a month</span>
+                <span className="tnum text-[2.25rem] font-bold leading-none tracking-[-0.045em] text-ink-950 sm:text-[2.5rem]">{naira(monthly)}</span>
+                <span className="text-[0.9375rem] font-medium text-ink-500">a month</span>
               </p>
-              <p className="mt-2.5 text-[0.875rem] text-ink-500">
+              <p className="mt-2.5 text-[0.875rem] font-medium text-ink-600">
                 {n} payments, {contributionPeriod(pkg.start_month, n)} · {naira(monthly * n)} in all
               </p>
             </div>
@@ -498,34 +506,34 @@ function PackageCard({
               <div className="rounded-[1.25rem] bg-paper p-5 ring-1 ring-inset ring-ink-900/[0.06] sm:p-6">
                 {closed ? (
                   <>
-                    <p className="text-[1rem] font-semibold text-ink-950">Sign-ups are closed</p>
+                    <p className="text-[1.0625rem] font-bold text-ink-950">Sign-ups are closed</p>
                     <p className="mt-1.5 text-[0.875rem] leading-relaxed text-ink-500">
                       {pkg.name} isn&apos;t taking new members for the {pkg.cycle_year} cycle. Choose another package, or ask us on WhatsApp.
                     </p>
                   </>
                 ) : (
                   <>
-                    <p className="text-[1rem] font-semibold text-ink-950">Start {pkg.name} today</p>
+                    <p className="text-[1.0625rem] font-bold text-ink-950">Start {pkg.name} today</p>
                     <dl className="mt-4 space-y-3 text-[0.875rem]">
                       {fee > 0 && (
                         <div className="flex items-start justify-between gap-4">
                           <dt>
-                            <span className="text-ink-800">Registration fee</span>
+                            <span className="font-semibold text-ink-900">Registration fee</span>
                             <span className="block text-[0.75rem] text-ink-400">One time. Opens your account</span>
                           </dt>
-                          <dd className="tnum font-medium text-ink-900">{naira(fee)}</dd>
+                          <dd className="tnum font-semibold text-ink-900">{naira(fee)}</dd>
                         </div>
                       )}
                       <div className="flex items-start justify-between gap-4">
                         <dt>
-                          <span className="text-ink-800">{firstLabel}</span>
+                          <span className="font-semibold text-ink-900">{firstLabel}</span>
                           <span className="block text-[0.75rem] text-ink-400">Your first {firstMonths === 1 ? "month" : `${firstMonths} months`} of {pkg.name}</span>
                         </dt>
-                        <dd className="tnum font-medium text-ink-900">{naira(firstKobo)}</dd>
+                        <dd className="tnum font-semibold text-ink-900">{naira(firstKobo)}</dd>
                       </div>
                       <div className="flex items-baseline justify-between gap-4 border-t border-ink-900/10 pt-3">
-                        <dt className="font-semibold text-ink-950">Pay today</dt>
-                        <dd className="tnum text-[1.5rem] font-semibold tracking-[-0.035em] text-ink-950">{naira(payToday)}</dd>
+                        <dt className="font-bold text-ink-950">Pay today</dt>
+                        <dd className="tnum text-[1.5rem] font-bold tracking-[-0.035em] text-ink-950">{naira(payToday)}</dd>
                       </div>
                     </dl>
                     {joinButton("mt-5 hidden w-full lg:flex")}
@@ -561,14 +569,14 @@ function PackageCard({
             <div className="min-w-0 lg:col-start-1 lg:row-start-2">
               {/* what's in the box */}
               <section aria-labelledby="card-box">
-                <h4 id="card-box" className="text-[1rem] font-semibold tracking-[-0.015em] text-ink-950">
-                  What&apos;s in the box <span className="font-normal text-ink-400">· {pkg.package_items.length} items</span>
+                <h4 id="card-box" className="text-[1.0625rem] font-bold tracking-[-0.015em] text-ink-950">
+                  What&apos;s in the box <span className="font-medium text-ink-500">· {pkg.package_items.length} items</span>
                 </h4>
                 <ul className="mt-2 grid sm:grid-cols-2 sm:gap-x-8">
                   {pkg.package_items.map((item) => (
                     <li key={item.id} className="flex items-baseline justify-between gap-4 border-b border-ink-900/[0.06] py-2.5 text-[0.875rem]">
-                      <span className="min-w-0 text-ink-800">{item.name}</span>
-                      <span className="tnum shrink-0 text-ink-500">{qtyLabel(item.quantity, item.unit)}</span>
+                      <span className="min-w-0 font-medium text-ink-900">{item.name}</span>
+                      <span className="tnum shrink-0 font-medium text-ink-600">{qtyLabel(item.quantity, item.unit)}</span>
                     </li>
                   ))}
                 </ul>
@@ -582,7 +590,7 @@ function PackageCard({
 
               {/* how the year runs */}
               <section aria-labelledby="card-pay" className="mt-8">
-                <h4 id="card-pay" className="text-[1rem] font-semibold tracking-[-0.015em] text-ink-950">
+                <h4 id="card-pay" className="text-[1.0625rem] font-bold tracking-[-0.015em] text-ink-950">
                   How you&apos;ll pay
                 </h4>
                 <ol className="mt-4">
@@ -598,10 +606,10 @@ function PackageCard({
                       />
                       <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4">
                         <div>
-                          <p className="text-[0.75rem] font-medium text-ink-400">{r.when}</p>
-                          <p className="tnum text-[0.9375rem] font-semibold text-ink-900">{r.what}</p>
+                          <p className="text-[0.75rem] font-semibold text-ink-500">{r.when}</p>
+                          <p className="tnum text-[0.9375rem] font-bold text-ink-950">{r.what}</p>
                         </div>
-                        {r.note && <p className="text-[0.8125rem] text-ink-500">{r.note}</p>}
+                        {r.note && <p className="text-[0.8125rem] font-medium text-ink-600">{r.note}</p>}
                       </div>
                     </li>
                   ))}
@@ -618,8 +626,8 @@ function PackageCard({
         {!closed && (
           <div className="flex shrink-0 items-center gap-4 border-t border-ink-900/[0.07] bg-white px-5 py-3.5 sm:px-8 lg:hidden">
             <div className="min-w-0 flex-1">
-              <p className="text-[0.75rem] text-ink-500">Pay today{fee > 0 ? `, incl. ${naira(fee)} registration` : ""}</p>
-              <p className="tnum text-[1.125rem] font-semibold tracking-[-0.02em] text-ink-950">{naira(payToday)}</p>
+              <p className="text-[0.75rem] font-medium text-ink-500">Pay today{fee > 0 ? `, incl. ${naira(fee)} registration` : ""}</p>
+              <p className="tnum text-[1.25rem] font-bold tracking-[-0.025em] text-ink-950">{naira(payToday)}</p>
             </div>
             {joinButton("px-5")}
           </div>

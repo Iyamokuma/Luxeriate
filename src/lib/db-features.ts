@@ -35,3 +35,17 @@ export async function membershipReadyForSite(): Promise<boolean> {
   cacheLife("hours");
   return probe();
 }
+
+/**
+ * Is migration 20261209000100 (upgrade or downgrade within the first six
+ * months, money moving with you) in the database? Until it is, the dashboard
+ * hides "Change package"; it appears by itself once the migration is applied.
+ */
+export const packageChangeReady = cache(async (): Promise<boolean> => {
+  try {
+    const { error } = await createAdminClient().rpc("package_change_window_months");
+    return !error;
+  } catch {
+    return false;
+  }
+});

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowRight, ShoppingBasket } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,11 +8,14 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardOverview, Greeting } from "@/components/dashboard/overview";
 import { MemberHome } from "@/components/dashboard/member-home";
-import { getSession, isStaff, type Session } from "@/lib/auth";
-import { membershipReady } from "@/lib/db-features";
+import { requireMember, type Session } from "@/lib/auth";
+import { membershipReady, packageChangeReady } from "@/lib/db-features";
 import { getCatalog, getPublicSettings } from "@/lib/data/catalog";
 import { getEnrollmentDetail, getMyEnrollments, pickEnrollment } from "@/lib/data/customer";
-import { firstName } from "@/lib/format";
+import { firstName, lagosToday } from "@/lib/format";
+import { monthAt } from "@/lib/schedule";
+import type { ChangeOptions } from "@/components/dashboard/plan-hero";
+import type { EnrollmentOverview } from "@/types/db";
 import { firstParam } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "My dashboard" };
@@ -28,9 +30,13 @@ export default function DashboardPage(props: PageProps<"/dashboard">) {
 
 async function Overview({ searchParams }: { searchParams: PageProps<"/dashboard">["searchParams"] }) {
   const sp = await searchParams;
-  const session = await getSession("customer");
-  if (!session) redirect("/login?next=/dashboard");
-  if (isStaff(session.profile)) redirect("/admin");
+  // no dashboard until the registration fee is confirmed; payment notices go along
+  const forward = new URLSearchParams();
+  for (const k of ["payment", "paid"]) {
+    const v = firstParam(sp[k]);
+    if (v) forward.set(k, v);
+  }
+  const session = await requireMember("/dashboard", forward);
 
   const enrollments = await getMyEnrollments(session);
   const e = pickEnrollment(enrollments, firstParam(sp.e));
@@ -38,7 +44,10 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/dashboard"
 
   if (!e) return <NoPackageYet session={session} name={name} />;
 
-  const { installments, events, payments, items } = await getEnrollmentDetail(session, e.id, e.package_id);
+  const [{ installments, events, payments, items }, change] = await Promise.all([
+    getEnrollmentDetail(session, e.id, e.package_id),
+    changeOptions(e, enrollments),
+  ]);
 
   return (
     <DashboardOverview
@@ -51,11 +60,42 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/dashboard"
       items={items}
       profile={session.profile}
       payParam={firstParam(sp.pay) === "1"}
+      change={change}
     />
   );
 }
 
-/** Registered with no package yet, or an account that hasn't paid the registration fee. */
+/**
+ * Packages this plan can move to (terms 8.1–8.2): open packages in the same
+ * cycle the customer isn't already on, until six months into the cycle.
+ */
+async function changeOptions(e: EnrollmentOverview, enrollments: EnrollmentOverview[]): Promise<ChangeOptions | null> {
+  if (e.status !== "active" && e.status !== "pending_payment") return null;
+  if (!(await packageChangeReady())) return null;
+  const today = lagosToday();
+  const closes = monthAt(e.package_start_month, 6);
+  if (today >= closes) return null;
+  const { packages } = await getCatalog();
+  const taken = new Set(enrollments.map((x) => x.package_id));
+  const choices = packages
+    .filter((p) => p.cycle_year === e.cycle_year && p.is_open && !taken.has(p.id))
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      tagline: p.tagline,
+      monthly_amount_kobo: Number(p.monthly_amount_kobo),
+      duration_months: p.duration_months,
+      savings_return_kobo: Number(p.savings_return_kobo),
+      start_month: p.start_month,
+      due_day: p.due_day,
+      items: p.package_items.length,
+    }));
+  if (!choices.length) return null;
+  const lastDay = new Date(Date.parse(`${closes}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  return { choices, today, lastDay };
+}
+
+/** Registered, with no package yet. */
 async function NoPackageYet({ session, name }: { session: Session; name: string }) {
   const [ready, { year, packages }, settings] = await Promise.all([membershipReady(), getCatalog(), getPublicSettings()]);
 

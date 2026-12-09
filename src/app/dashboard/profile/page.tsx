@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getSession } from "@/lib/auth";
+import { requireMember } from "@/lib/auth";
 import { ProfileForms } from "./forms";
 
 export const metadata: Metadata = { title: "Profile" };
@@ -22,8 +21,7 @@ export default function ProfilePage() {
 }
 
 async function ProfileContent() {
-  const session = await getSession("customer");
-  if (!session) redirect("/login?next=/dashboard/profile");
+  const session = await requireMember("/dashboard/profile");
   const p = session.profile;
   return (
     <ProfileForms

@@ -2,12 +2,16 @@ import Link from "next/link";
 import { ArrowDownRight, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
+import { ChangePackageButton, type PackageChoice } from "@/components/dashboard/change-package";
 import { PayButton } from "@/components/dashboard/pay-button";
 import { FULFILMENT_LABEL } from "@/lib/constants";
 import type { PaymentRecord, Standing } from "@/lib/customer-insights";
 import { formatDate, formatMonth, greeting, monthName, naira, percent, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { EnrollmentOverview, InstallmentOverview } from "@/types/db";
+
+/** Where an upgrade or downgrade is still allowed: the packages, today, and the last day. */
+export type ChangeOptions = { choices: PackageChoice[]; today: string; lastDay: string };
 
 /**
  * The top of the customer dashboard: where this plan stands, what to do next,
@@ -21,6 +25,7 @@ export function PlanHero({
   standing: s,
   record,
   payParam,
+  change,
 }: {
   name: string;
   enrollments: EnrollmentOverview[];
@@ -29,6 +34,7 @@ export function PlanHero({
   standing: Standing;
   record: PaymentRecord;
   payParam: boolean;
+  change?: ChangeOptions | null;
 }) {
   const pct = percent(e.paid_kobo, e.total_kobo);
   const unpaid = installments.filter((i) => !i.paid_at);
@@ -120,6 +126,15 @@ export function PlanHero({
                   <Receipt /> Statement
                 </Link>
               </Button>
+            )}
+            {change && (
+              <ChangePackageButton
+                enrollmentId={e.id}
+                current={{ name: e.package_name, monthlyKobo: Number(e.monthly_amount_kobo), paidKobo: Number(e.paid_kobo), creditKobo: Number(e.credit_kobo) }}
+                choices={change.choices}
+                today={change.today}
+                lastDay={change.lastDay}
+              />
             )}
           </div>
         </div>
