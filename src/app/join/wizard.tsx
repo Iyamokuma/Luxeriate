@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Field, Input, NativeSelect } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { PasswordInput } from "@/app/(auth)/auth-form";
@@ -33,7 +32,7 @@ import { decemberRule, hasDecemberWithNovember, monthsDueBy, novemberDueDay } fr
 import { accountSchema, detailsSchema, fieldErrors } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import type { CollectionPoint, PackageWithItems } from "@/types/db";
-import { PackagePicker, PackageQuestion } from "@/components/join/package-picker";
+import { PackagePicker, PackageQuestion, PackageQuestionDialog } from "@/components/join/package-picker";
 import { checkReferral, registerAndPay, registerMember } from "./actions";
 
 type Values = {
@@ -491,27 +490,15 @@ export function JoinWizard({
   return (
     <div ref={topRef} className="mx-auto max-w-6xl scroll-mt-4 px-4 pb-10 pt-6 sm:px-6 sm:pt-10">
       {dialog}
-      <Dialog open={step === 3 && allowRegisterOnly && answer === null && !askDismissed} onOpenChange={(o) => !o && setAskDismissed(true)}>
-        <DialogContent
-          size="lg"
-          className="overflow-hidden p-0 [&>button:last-child]:text-ink-300 [&>button:last-child:hover]:bg-white/10 [&>button:last-child:hover]:text-cream"
-        >
-          <div className="relative overflow-hidden bg-night px-6 pb-7 pt-8 text-cream sm:px-8">
-            <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full bg-leaf-300/15 blur-3xl" />
-            <p className="relative font-mono text-[0.625rem] font-medium uppercase tracking-[0.18em] text-leaf-300">Almost there{first ? `, ${first}` : ""}</p>
-            <DialogTitle className="relative mt-3 text-[1.625rem] leading-tight tracking-[-0.03em] text-cream sm:text-[1.875rem]">
-              Would you like to add a package?
-            </DialogTitle>
-            <DialogDescription className="relative mt-2 max-w-md text-[0.9375rem] leading-relaxed text-ink-300">
-              Your one-time {naira(fee)} registration opens your account. Add a package to start saving today, or choose one later from your
-              dashboard.
-            </DialogDescription>
-          </div>
-          <div className="bg-paper p-5 sm:p-6">
-            <PackageQuestion feeKobo={fee} fromKobo={smallestMonthly} onYes={wantPackage} onNo={skipPackage} />
-          </div>
-        </DialogContent>
-      </Dialog>
+      <PackageQuestionDialog
+        open={step === 3 && allowRegisterOnly && answer === null && !askDismissed}
+        onOpenChange={(o) => !o && setAskDismissed(true)}
+        name={first}
+        feeKobo={fee}
+        fromKobo={smallestMonthly}
+        onYes={wantPackage}
+        onNo={skipPackage}
+      />
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-14">
         <div className="min-w-0">
