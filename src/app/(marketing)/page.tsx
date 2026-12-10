@@ -550,10 +550,17 @@ export default async function HomePage() {
             </div>
           </div>
           <div className="relative min-h-[20rem] sm:min-h-[24rem]">
-            <Image src={FOOD.jollof.src} alt={FOOD.jollof.alt} fill sizes="(min-width: 1024px) 34rem, 100vw" placeholder="blur" className="object-cover object-[50%_45%]" />
-            <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-night-2 from-0% via-night-2/25 via-25% to-transparent to-60% lg:bg-gradient-to-r" />
-            <p className="absolute bottom-5 right-6 rounded-full bg-black/35 px-3 py-1 font-mono text-[0.625rem] uppercase tracking-[0.16em] text-white/85 backdrop-blur">
-              The end of the year tastes like this
+            <Image
+              src={FOOD.luxOilRows.src}
+              alt={FOOD.luxOilRows.alt}
+              fill
+              sizes="(min-width: 1024px) 34rem, 100vw"
+              placeholder="blur"
+              className="object-cover object-[30%_72%] lg:object-[35%_80%]"
+            />
+            <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-night-2 from-0% via-night-2/10 via-20% to-transparent to-45% lg:bg-gradient-to-r lg:via-15% lg:to-35%" />
+            <p className="absolute bottom-5 right-6 rounded-full bg-black/40 px-3 py-1 font-mono text-[0.625rem] uppercase tracking-[0.16em] text-white/90 backdrop-blur">
+              Packed for every contributor
             </p>
           </div>
         </div>
