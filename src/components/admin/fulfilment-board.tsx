@@ -29,7 +29,8 @@ export function FulfilmentBoard({ rows }: { rows: EnrollmentOverview[] }) {
   const groups = useMemo(() => {
     const m = new Map<string, { name: string; address: string | null; rows: EnrollmentOverview[] }>();
     for (const r of rows) {
-      const key = r.collection_point_id ?? "none";
+      // deliveries are grouped by state
+      const key = `${r.collection_point_id ?? "none"}:${r.delivery_state ?? ""}`;
       const g = m.get(key) ?? { name: r.collection_point_name ?? "No collection point", address: r.collection_point_address, rows: [] };
       g.rows.push(r);
       m.set(key, g);

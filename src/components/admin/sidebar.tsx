@@ -9,6 +9,7 @@ import {
   Crown,
   Gift,
   HandCoins,
+  Inbox,
   LayoutDashboard,
   Mail,
   Menu,
@@ -26,7 +27,7 @@ import { cn } from "@/lib/utils";
 import { LogoutButton } from "@/components/dashboard/logout-button";
 
 export type NavKey =
-  | "executive" | "overview" | "customers" | "payments" | "packages" | "procurement" | "fulfilment" | "savings"
+  | "executive" | "overview" | "customers" | "messages" | "payments" | "packages" | "procurement" | "fulfilment" | "savings"
   | "referrals" | "emails" | "reports" | "staff" | "activity" | "settings";
 
 const GROUPS: { label: string; items: { key: NavKey; href: string; label: string; icon: React.ComponentType<{ className?: string }> }[] }[] = [
@@ -42,6 +43,7 @@ const GROUPS: { label: string; items: { key: NavKey; href: string; label: string
     label: "Customers & money",
     items: [
       { key: "customers", href: "/admin/customers", label: "Customers", icon: Users },
+      { key: "messages", href: "/admin/messages", label: "Messages", icon: Inbox },
       { key: "payments", href: "/admin/payments", label: "Payments", icon: HandCoins },
       { key: "referrals", href: "/admin/referrals", label: "Referrals", icon: Gift },
     ],

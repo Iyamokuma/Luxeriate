@@ -23,6 +23,12 @@ export const detailsSchema = z
     state: z.string().refine((s) => s in NIGERIA, "Choose your state"),
     lga: z.string().min(1, "Choose your LGA"),
     collection_point_id: z.uuid("Choose where you'll collect your package"),
+    // only used when the chosen point is nationwide delivery; the server checks that
+    delivery_state: z
+      .string()
+      .optional()
+      .transform((v) => v || undefined)
+      .refine((v) => v === undefined || v in NIGERIA, "Choose the state we should deliver to"),
     emergency_contact_name: z.string().trim().min(2, "Enter an emergency contact's name").max(120),
     emergency_contact_phone: phoneSchema,
     referral_code: z

@@ -17,6 +17,7 @@ import {
   Mail,
   MapPin,
   Sparkles,
+  Truck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -26,9 +27,9 @@ import { PasswordInput } from "@/app/(auth)/auth-form";
 import { AccountCard } from "@/components/onboarding/account-card";
 import { useCheckout } from "@/components/payments/checkout";
 import { STATES, lgasFor } from "@/lib/data/nigeria";
-import { contributionPeriod, firstName, formatMonth, naira, plural } from "@/lib/format";
-import { buildSchedule, ordinal, prettyPhone, samePhone, suggestEmail } from "@/lib/onboarding";
-import { decemberRule, hasDecemberWithNovember, monthsDueBy, novemberDueDay } from "@/lib/schedule";
+import { contributionPeriod, firstName, formatMonth, naira, placeText, plural } from "@/lib/format";
+import { buildSchedule, prettyPhone, samePhone, suggestEmail } from "@/lib/onboarding";
+import { decemberRule, dueDayText, hasDecemberWithNovember, monthsDueBy, novemberDueDay } from "@/lib/schedule";
 import { accountSchema, detailsSchema, fieldErrors } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import type { CollectionPoint, PackageWithItems } from "@/types/db";
@@ -44,16 +45,22 @@ type Values = {
   state: string;
   lga: string;
   collection_point_id: string;
+  delivery_state: string;
   emergency_contact_name: string;
   emergency_contact_phone: string;
   referral_code: string;
 };
 
-type Account = (Omit<Values, "collection_point_id" | "referral_code"> & { preferred_collection_point_id?: string | null }) | null;
+type Account =
+  | (Omit<Values, "collection_point_id" | "delivery_state" | "referral_code"> & {
+      preferred_collection_point_id?: string | null;
+      preferred_delivery_state?: string | null;
+    })
+  | null;
 
 const CHAPTERS = [
   { label: "You", fields: ["full_name", "email", "phone", "whatsapp"], minutes: 1 },
-  { label: "Home", fields: ["address", "state", "lga", "collection_point_id"], minutes: 1 },
+  { label: "Home", fields: ["address", "state", "lga", "collection_point_id", "delivery_state"], minutes: 1 },
   { label: "Your circle", fields: ["emergency_contact_name", "emergency_contact_phone", "referral_code"], minutes: 0.5 },
   { label: "Package", fields: ["package"], minutes: 0.5 },
   { label: "Secure & pay", fields: ["password", "confirm_password", "accept_terms"], minutes: 0.25 },
@@ -134,6 +141,7 @@ export function JoinWizard({
         : points.some((p) => p.id === account?.preferred_collection_point_id)
           ? account!.preferred_collection_point_id!
           : "",
+    delivery_state: account?.preferred_delivery_state ?? "",
     emergency_contact_name: account?.emergency_contact_name ?? "",
     emergency_contact_phone: prettyPhone(account?.emergency_contact_phone ?? ""),
     referral_code: "",
@@ -173,6 +181,11 @@ export function JoinWizard({
     [points, nearness],
   );
   const point = points.find((p) => p.id === values.collection_point_id);
+  const hubs = useMemo(() => sortedPoints.filter((p) => p.kind !== "delivery"), [sortedPoints]);
+  const deliveryPoint = points.find((p) => p.kind === "delivery");
+  const delivering = point?.kind === "delivery";
+  // "Collect at Port Harcourt", or "Delivery to Lagos", on the card and the review
+  const placeLabel = point ? placeText({ name: point.name, kind: point.kind, deliveryState: values.delivery_state }) : null;
   const payOptions = pkg ? [1, ...(catchUpMonths > 1 ? [catchUpMonths] : [])] : [];
   const todayKobo = fee + (pkg ? pkg.monthly_amount_kobo * months : 0);
   const remaining = pkg ? pkg.duration_months - months : 0;
@@ -320,6 +333,7 @@ export function JoinWizard({
     if (s === 4) return true;
     const r = stepErrors(s, { ...values, whatsapp: whatsappValue }, false);
     const fe = { ...r.errors };
+    if (s === 1 && delivering && !STATES.includes(values.delivery_state)) fe.delivery_state = "Choose the state we should deliver to";
     if (s === 2) {
       if (!fe.emergency_contact_phone && samePhone(values.emergency_contact_phone, values.phone)) {
         fe.emergency_contact_phone = "Choose someone other than yourself. We only call them if we can't reach you.";
@@ -399,7 +413,9 @@ export function JoinWizard({
     },
     {
       title: first ? `Nice to meet you, ${first}. Where's home?` : "Where's home?",
-      sub: "Your address, and where you'd like to pick up your package at the end of the cycle.",
+      sub: deliveryPoint
+        ? "Your address, and whether you'll collect your package or have it delivered at the end of the cycle."
+        : "Your address, and where you'd like to pick up your package at the end of the cycle.",
     },
     {
       title: "Who's in your corner?",
@@ -468,7 +484,7 @@ export function JoinWizard({
           remaining > 0 &&
           lastMonth && (
             <p className="tnum text-[0.8125rem] text-ink-500">
-              Then {naira(pkg.monthly_amount_kobo)} by the {ordinal(pkg.due_day)} of each month
+              Then {naira(pkg.monthly_amount_kobo)} by {dueDayText(pkg.due_day)}
               {decemberWithNovember ? <>, with November and December paid together by {novemberDueDay(pkg.due_day)} November.</> : <> until {formatMonth(lastMonth)}.</>}
             </p>
           )
@@ -564,7 +580,7 @@ export function JoinWizard({
                 year={pkg?.cycle_year ?? cycleYear}
                 holder={values.full_name}
                 readyMonth={lastMonth}
-                collectAt={point?.name}
+                place={placeLabel}
                 sheen={step}
                 compact
               />
@@ -741,10 +757,12 @@ export function JoinWizard({
                     </div>
 
                     <div>
-                      <p className="text-sm font-semibold text-ink-800">Where will you collect your package?</p>
-                      <p className="mt-0.5 text-[0.8125rem] text-ink-400">You can change this later from your dashboard by contacting us.</p>
-                      <div role="radiogroup" aria-label="Collection point" className="mt-3 grid gap-3 sm:grid-cols-2" id="collection_point_id" tabIndex={-1}>
-                        {sortedPoints.map((p) => {
+                      <p className="text-sm font-semibold text-ink-800">
+                        {deliveryPoint ? "Collect it, or have it delivered?" : "Where will you collect your package?"}
+                      </p>
+                      <p className="mt-0.5 text-[0.8125rem] text-ink-400">You can change this later by contacting us.</p>
+                      <div role="radiogroup" aria-label="Collection or delivery" className="mt-3 grid gap-3 sm:grid-cols-2" id="collection_point_id" tabIndex={-1}>
+                        {hubs.map((p) => {
                           const active = values.collection_point_id === p.id;
                           const near = nearness.best > 0 && nearness.score.get(p.id) === nearness.best;
                           return (
@@ -755,21 +773,14 @@ export function JoinWizard({
                               key={p.id}
                               onClick={() => {
                                 setValues((v) => ({ ...v, collection_point_id: p.id }));
-                                setErrors((er) => ({ ...er, collection_point_id: "" }));
+                                setErrors((er) => ({ ...er, collection_point_id: "", delivery_state: "" }));
                               }}
                               className={cn(
                                 "relative flex items-start gap-3 rounded-2xl border p-4 text-left transition-all",
                                 active ? "border-forest-600 bg-forest-50 ring-4 ring-forest-500/10" : "border-line-strong bg-white hover:border-ink-300",
                               )}
                             >
-                              <span
-                                className={cn(
-                                  "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 transition",
-                                  active ? "border-forest-600 bg-forest-600 text-cream" : "border-ink-200",
-                                )}
-                              >
-                                {active && <Check className="size-3" strokeWidth={3.5} />}
-                              </span>
+                              <RadioDot active={active} />
                               <span className="min-w-0 flex-1">
                                 <span className="flex items-center gap-2">
                                   <span className="font-semibold text-ink-900">{p.name}</span>
@@ -785,6 +796,72 @@ export function JoinWizard({
                             </button>
                           );
                         })}
+                        {deliveryPoint && (
+                          <div
+                            className={cn(
+                              "relative rounded-2xl border transition-all sm:col-span-2",
+                              delivering ? "border-forest-600 bg-forest-50 ring-4 ring-forest-500/10" : "border-line-strong bg-white hover:border-ink-300",
+                            )}
+                          >
+                            <button
+                              type="button"
+                              role="radio"
+                              aria-checked={delivering}
+                              onClick={() => {
+                                setValues((v) => ({
+                                  ...v,
+                                  collection_point_id: deliveryPoint.id,
+                                  delivery_state: v.delivery_state || v.state,
+                                }));
+                                setErrors((er) => ({ ...er, collection_point_id: "", delivery_state: "" }));
+                              }}
+                              className="flex w-full items-start gap-3 p-4 text-left"
+                            >
+                              <RadioDot active={delivering} />
+                              <span className="min-w-0 flex-1">
+                                <span className="flex flex-wrap items-center gap-2">
+                                  <span className="font-semibold text-ink-900">{deliveryPoint.name}</span>
+                                  <span className="rounded-full bg-honey-100 px-2 py-0.5 text-[0.6875rem] font-semibold text-honey-800">Any state in Nigeria</span>
+                                </span>
+                                <span className="mt-0.5 block text-[0.8125rem] text-ink-500">
+                                  {hubs.length ? `Not near ${hubs.map((h) => h.name).join(" or ")}? ` : ""}We deliver your package to you. Pick your state.
+                                </span>
+                              </span>
+                              <span
+                                aria-hidden
+                                className={cn(
+                                  "hidden size-10 shrink-0 items-center justify-center rounded-xl sm:flex",
+                                  delivering ? "bg-forest-700 text-cream" : "bg-sand text-forest-700",
+                                )}
+                              >
+                                <Truck className="size-5" />
+                              </span>
+                            </button>
+                            {delivering && (
+                              <div className="border-t border-forest-600/15 px-4 pb-4 pt-3">
+                                <Field label="Deliver to which state?" htmlFor="delivery_state" error={errors.delivery_state}>
+                                  <NativeSelect
+                                    id="delivery_state"
+                                    value={values.delivery_state}
+                                    onChange={set("delivery_state")}
+                                    aria-invalid={!!errors.delivery_state}
+                                    className="h-12 bg-white text-base"
+                                  >
+                                    <option value="">Pick your state</option>
+                                    {STATES.map((st) => (
+                                      <option key={st} value={st}>
+                                        {st}
+                                      </option>
+                                    ))}
+                                  </NativeSelect>
+                                </Field>
+                                <p className="mt-2 text-[0.8125rem] text-ink-500">
+                                  We deliver to the home address above. Our team confirms the delivery date with you before it leaves.
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                       {errors.collection_point_id && (
                         <p className="mt-2 text-[0.8125rem] font-medium text-danger-600" role="alert">
@@ -989,7 +1066,7 @@ export function JoinWizard({
                     onEdit={goTo}
                     rows={[
                       { label: "You", value: `${values.full_name} · ${values.email}`, step: 0 },
-                      { label: "Home", value: [values.lga, values.state].filter(Boolean).join(", ") + (point ? ` · collect at ${point.name}` : ""), step: 1 },
+                      { label: "Home", value: [values.lga, values.state].filter(Boolean).join(", ") + (placeLabel ? ` · ${placeLabel.charAt(0).toLowerCase()}${placeLabel.slice(1)}` : ""), step: 1 },
                       {
                         label: "Emergency",
                         value: `${values.emergency_contact_name} · ${values.emergency_contact_phone}`,
@@ -1056,7 +1133,7 @@ export function JoinWizard({
                           <Link href="/terms" target="_blank" className="font-semibold text-forest-700 underline underline-offset-2">
                             terms and conditions
                           </Link>
-                          , including the ₦500 late fee, the 20 November final payment date and the refund policy.
+                          , including the ₦500 late fee, the 30 November final payment date and the refund policy.
                         </span>
                       </label>
                       {errors.accept_terms && (
@@ -1071,7 +1148,7 @@ export function JoinWizard({
             </div>
 
             {/* Actions: pinned to the bottom of the screen on phones */}
-            <div className="sticky bottom-0 z-10 -mx-4 mt-10 border-t border-line bg-paper/90 px-4 py-3 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+            <div data-bottom-bar="lg" className="sticky bottom-0 z-10 -mx-4 mt-10 border-t border-line bg-paper/90 px-4 py-3 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
               {step < 4 ? (
                 <div className="flex items-center justify-between gap-3">
                   {step > 0 ? (
@@ -1116,7 +1193,7 @@ export function JoinWizard({
                 year={pkg?.cycle_year ?? cycleYear}
                 holder={values.full_name}
                 readyMonth={lastMonth}
-                collectAt={point?.name}
+                place={placeLabel}
                 sheen={step}
                 priority
               />
@@ -1130,8 +1207,22 @@ export function JoinWizard({
   );
 }
 
+function RadioDot({ active }: { active: boolean }) {
+  return (
+    <span
+      className={cn(
+        "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 transition",
+        active ? "border-forest-600 bg-forest-600 text-cream" : "border-ink-200",
+      )}
+    >
+      {active && <Check className="size-3" strokeWidth={3.5} />}
+    </span>
+  );
+}
+
 /** 2 = the hub names or sits in the customer's LGA, 1 = same state, 0 = elsewhere. */
 function closeness(p: CollectionPoint, state: string, lga: string) {
+  if (p.kind === "delivery") return 0;
   const where = `${p.name} ${p.address}`.toLowerCase();
   if (lga && where.includes(lga.toLowerCase().replace(/[-/].*$/, "").trim())) return 2;
   return state && p.state === state ? 1 : 0;

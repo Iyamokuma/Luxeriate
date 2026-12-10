@@ -14,6 +14,8 @@ import luxBox from "@/assets/food/luxuriate-box.jpg";
 import luxPalmOil from "@/assets/food/luxuriate-palm-oil.jpg";
 import luxProvisions from "@/assets/food/luxuriate-provisions.jpg";
 import luxYams from "@/assets/food/luxuriate-yams.jpg";
+import luxDistribution from "@/assets/food/luxuriate-distribution.jpg";
+import luxOilRows from "@/assets/food/luxuriate-oil-rows.jpg";
 
 /** `bg` is the photo's own backdrop colour, so its frame blends in while it loads and at the edges. */
 export type FoodPhoto = { src: StaticImageData; alt: string; label: string; bg?: string };
@@ -38,6 +40,18 @@ export const FOOD = {
   },
   luxYams: { src: luxYams, alt: "Tubers of yam in a green Luxuriate Mart tray", label: "Yam", bg: "#f9e6cc" },
   luxPalmOil: { src: luxPalmOil, alt: "Three jerrycans of palm oil with the Luxuriate Mart label", label: "Palm oil", bg: "#f2dcc8" },
+  luxDistribution: {
+    src: luxDistribution,
+    alt: "A Luxuriate Mart Foodstuff Distribution banner behind bags of rice, yam, plantain, noodles, oil, cornflakes, custard, milk and more",
+    label: "Distribution day",
+    bg: "#d9cfbf",
+  },
+  luxOilRows: {
+    src: luxOilRows,
+    alt: "Rows of jerrycans of palm oil labelled Luxuriate Mart Foodstuff Contribution, ready for customers",
+    label: "Palm oil",
+    bg: "#b9b2a8",
+  },
   tubers: { src: tubers, alt: "A pile of freshly harvested tubers", label: "Tubers" },
   rice: { src: rice, alt: "Uncooked long-grain rice", label: "Rice" },
   beans: { src: beans, alt: "Dried beans of different colours", label: "Beans" },

@@ -15,7 +15,7 @@ export function AccountCard({
   holder,
   code,
   readyMonth,
-  collectAt,
+  place,
   sheen,
   compact,
   priority,
@@ -27,7 +27,8 @@ export function AccountCard({
   code?: string | null;
   /** The final contribution month (ISO date); shown as MM/YY. */
   readyMonth?: string;
-  collectAt?: string | null;
+  /** Where the package goes, e.g. "Collect at Port Harcourt" or "Delivery to Lagos". */
+  place?: string | null;
   /** Change this to run the light sweep across the card. */
   sheen?: number | string;
   /** Tighter type for narrow spots such as dialogs. */
@@ -114,7 +115,7 @@ export function AccountCard({
             <p className={cn("truncate font-semibold uppercase tracking-[0.1em]", compact ? "text-[0.8125rem]" : "text-sm", !holder && "text-ink-400")}>
               {holder || "Your name here"}
             </p>
-            <p className="mt-0.5 truncate text-[0.625rem] text-ink-300">{collectAt ? `Collect at ${collectAt}` : "Account holder"}</p>
+            <p className="mt-0.5 truncate text-[0.625rem] text-ink-300">{place || "Account holder"}</p>
           </div>
           <div className="flex shrink-0 items-end gap-2">
             {ready && (

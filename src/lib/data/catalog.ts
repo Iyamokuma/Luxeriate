@@ -75,6 +75,11 @@ async function getLatestPackageBySlug(slug: string): Promise<PackageWithItems | 
   }
 }
 
+/** The pickup hubs, and nationwide delivery if it is switched on. */
+export function splitPoints(points: CollectionPoint[]) {
+  return { hubs: points.filter((p) => p.kind !== "delivery"), delivery: points.find((p) => p.kind === "delivery") ?? null };
+}
+
 export async function getCollectionPoints(): Promise<CollectionPoint[]> {
   "use cache";
   cacheTag("collection-points");

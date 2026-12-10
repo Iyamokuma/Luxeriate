@@ -136,25 +136,67 @@ export function CancelEnrollmentButton({ enrollmentId, name }: { enrollmentId: s
   );
 }
 
-export function CollectionPointSelect({ enrollmentId, value, points }: { enrollmentId: string; value: string | null; points: { id: string; name: string }[] }) {
+export function CollectionPointSelect({
+  enrollmentId,
+  value,
+  deliveryState,
+  points,
+}: {
+  enrollmentId: string;
+  value: string | null;
+  deliveryState?: string | null;
+  points: { id: string; name: string; kind?: string }[];
+}) {
   const { pending, run } = useAction();
+  const [pointId, setPointId] = useState(value ?? "");
+  const [state, setState] = useState(deliveryState ?? "");
+  const delivery = points.find((p) => p.id === pointId)?.kind === "delivery";
   return (
-    <NativeSelect
-      aria-label="Collection point"
-      defaultValue={value ?? ""}
-      disabled={pending}
-      onChange={(e) => e.target.value && run(() => changeCollectionPoint(enrollmentId, e.target.value))}
-      className="h-10 text-sm"
-    >
-      <option value="" disabled>
-        Choose…
-      </option>
-      {points.map((p) => (
-        <option key={p.id} value={p.id}>
-          {p.name}
+    <div className="space-y-2">
+      <NativeSelect
+        aria-label="Collection point"
+        value={pointId}
+        disabled={pending}
+        onChange={(e) => {
+          const id = e.target.value;
+          setPointId(id);
+          const isDelivery = points.find((p) => p.id === id)?.kind === "delivery";
+          // a delivery waits for its state before it is saved
+          if (id && (!isDelivery || state)) run(() => changeCollectionPoint(enrollmentId, id, isDelivery ? state : undefined));
+        }}
+        className="h-10 text-sm"
+      >
+        <option value="" disabled>
+          Choose…
         </option>
-      ))}
-    </NativeSelect>
+        {points.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </NativeSelect>
+      {delivery && (
+        <NativeSelect
+          aria-label="Deliver to state"
+          value={state}
+          disabled={pending}
+          onChange={(e) => {
+            setState(e.target.value);
+            if (e.target.value) run(() => changeCollectionPoint(enrollmentId, pointId, e.target.value));
+          }}
+          className="h-10 text-sm"
+        >
+          <option value="" disabled>
+            Deliver to which state?
+          </option>
+          {STATES.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </NativeSelect>
+      )}
+    </div>
   );
 }
 

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/ui/logo";
 import { Monogram3D } from "@/components/three/monogram-3d";
+import { WhatsAppButton } from "@/components/marketing/whatsapp";
 
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
@@ -39,6 +40,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
           </div>
         </div>
       </aside>
+      <WhatsAppButton />
     </div>
   );
 }

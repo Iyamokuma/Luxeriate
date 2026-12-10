@@ -14,6 +14,7 @@ const NAV_PERMS: [NavKey, Permission | null][] = [
   ["executive", null],
   ["overview", null],
   ["customers", "customers.view"],
+  ["messages", "customers.view"],
   ["payments", "payments.view"],
   ["referrals", "referrals.view"],
   ["packages", "packages.manage"],

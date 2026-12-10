@@ -9,11 +9,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/checkbox";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Field, Input, Textarea } from "@/components/ui/input";
+import { Field, Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { PackageCard } from "@/components/marketing/package-card";
 import { PACKAGE_THEMES, THEME_STYLES, type PackageTheme } from "@/lib/constants";
 import { formatDate, naira } from "@/lib/format";
-import { decemberRule, dueDateOf, hasDecemberWithNovember } from "@/lib/schedule";
+import { LAST_DAY, decemberRule, dueDateOf, dueDayShort, hasDecemberWithNovember } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 import { deletePackage, savePackage } from "@/app/admin/actions/packages";
 import type { PackageWithItems } from "@/types/db";
@@ -86,7 +86,7 @@ export function PackageEditor({
     savings_return: pkg ? String(pkg.savings_return_kobo / 100) : "0",
     start_month: pkg?.start_month.slice(0, 7) ?? `${year}-01`,
     end_month: pkg ? addMonths(pkg.start_month.slice(0, 7), pkg.duration_months - 1) : `${year}-12`,
-    due_day: String(pkg?.due_day ?? 28),
+    due_day: String(pkg?.due_day ?? LAST_DAY),
     is_open: pkg?.is_open ?? false,
     sort_order: String(pkg?.sort_order ?? 0),
   });
@@ -121,7 +121,7 @@ export function PackageEditor({
       savings_return_kobo: Math.round(Number(f.savings_return || 0) * 100),
       duration_months: durationOk ? duration : 12,
       start_month: `${f.start_month}-01`,
-      due_day: Number(f.due_day || 28),
+      due_day: Number(f.due_day || LAST_DAY),
       is_open: f.is_open,
       sort_order: Number(f.sort_order || 0),
       created_at: "",
@@ -279,8 +279,15 @@ export function PackageEditor({
               >
                 <Input id="end_month" type="month" value={f.end_month} min={f.start_month} onChange={(e) => set("end_month", e.target.value)} />
               </Field>
-              <Field label="Due day of month" htmlFor="due_day" error={errors.due_day} hint="1 to 28">
-                <Input id="due_day" type="number" min={1} max={28} value={f.due_day} onChange={(e) => set("due_day", e.target.value)} />
+              <Field label="Payments due by" htmlFor="due_day" error={errors.due_day} hint="November and December are always paid together in November">
+                <NativeSelect id="due_day" value={f.due_day} onChange={(e) => set("due_day", e.target.value)}>
+                  <option value={String(LAST_DAY)}>The last day of each month</option>
+                  {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+                    <option key={d} value={String(d)}>
+                      The {dueDayShort(d)} of each month
+                    </option>
+                  ))}
+                </NativeSelect>
               </Field>
               <div className="space-y-1 rounded-2xl bg-sand/70 px-4 py-3 text-sm text-ink-600 sm:col-span-3">
                 {durationOk ? (

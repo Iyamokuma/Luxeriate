@@ -44,30 +44,33 @@ export function Photo({
   );
 }
 
-/** Homepage hero: market staples arranged around the savings card. */
+/** Homepage hero: Luxuriate's own photos arranged around the savings card. */
 export function HeroCollage({ packageName, year, monthlyKobo, readyMonth }: { packageName: string; year: number; monthlyKobo: number; readyMonth?: string }) {
   return (
     <div className="relative mx-auto aspect-[1/1.02] w-full max-w-[38rem] lg:mx-0 lg:aspect-auto lg:h-full lg:max-w-none">
       <div className="absolute inset-0 lg:inset-y-[7%] lg:left-[6%] lg:right-[-4%]">
         <Photo
-          photo={FOOD.peppers}
-          caption="Pepper"
+          photo={FOOD.luxDistribution}
+          caption="Distribution day"
           priority
-          sizes="(min-width: 1024px) 18rem, 45vw"
+          position="50% 35%"
+          sizes="(min-width: 1024px) 20rem, 50vw"
           className="absolute left-0 top-[4%] h-[60%] w-[47%] animate-fade-up shadow-[0_40px_80px_-40px_rgb(60_30_10/0.55)]"
         />
         <Photo
-          photo={FOOD.rice}
-          caption="Rice"
+          photo={FOOD.luxBox}
+          caption="The full box"
           priority
-          sizes="(min-width: 1024px) 18rem, 45vw"
+          position="50% 45%"
+          sizes="(min-width: 1024px) 20rem, 50vw"
           className="absolute right-0 top-0 h-[38%] w-[49%] animate-fade-up [animation-delay:90ms]"
         />
         <Photo
-          photo={FOOD.tomatoes}
-          caption="Tomatoes"
+          photo={FOOD.luxOilRows}
+          caption="Palm oil"
           captionTop
-          sizes="(min-width: 1024px) 18rem, 45vw"
+          position="30% 78%"
+          sizes="(min-width: 1024px) 20rem, 50vw"
           className="absolute right-[3%] top-[42%] h-[44%] w-[44%] animate-fade-up [animation-delay:180ms]"
         />
         {/* the card, as if just handed over */}

@@ -4,6 +4,7 @@ import { Logo } from "@/components/ui/logo";
 import { DashboardNav, MobileTabBar } from "@/components/dashboard/nav";
 import { LogoutButton } from "@/components/dashboard/logout-button";
 import { UserMenu } from "@/components/dashboard/user-menu";
+import { WhatsAppButton } from "@/components/marketing/whatsapp";
 import { getSession, isRegistered, isStaff } from "@/lib/auth";
 
 export default function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
@@ -32,6 +33,9 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
         <MemberOnly>
           <MobileTabBar />
         </MemberOnly>
+      </Suspense>
+      <Suspense fallback={null}>
+        <WhatsAppButton />
       </Suspense>
     </div>
   );

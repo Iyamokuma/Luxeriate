@@ -55,10 +55,16 @@ export function Basket({ e, items, lastMonth }: { e: EnrollmentOverview; items: 
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line px-5 py-4 text-sm text-ink-600 sm:px-6">
           <span className="inline-flex items-start gap-2">
             <MapPin className="mt-0.5 size-4 shrink-0 text-clay-500" />
-            <span>
-              Collect at <span className="font-semibold text-ink-900">{e.collection_point_name}</span>
-              {e.collection_point_address ? `, ${e.collection_point_address}` : ""}
-            </span>
+            {e.collection_point_kind === "delivery" ? (
+              <span>
+                Delivered to your home address in <span className="font-semibold text-ink-900">{e.delivery_state ?? "your state"}</span>
+              </span>
+            ) : (
+              <span>
+                Collect at <span className="font-semibold text-ink-900">{e.collection_point_name}</span>
+                {e.collection_point_address ? `, ${e.collection_point_address}` : ""}
+              </span>
+            )}
           </span>
           {e.fulfilment_status === "collected" && e.fulfilment_updated_at && (
             <span className="inline-flex items-center gap-2 text-ink-500">

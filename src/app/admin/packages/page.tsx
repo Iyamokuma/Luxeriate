@@ -15,11 +15,10 @@ import { getCycleYears } from "@/lib/data/admin";
 import { membershipReady } from "@/lib/db-features";
 import { THEME_STYLES } from "@/lib/constants";
 import { contributionPeriod, naira } from "@/lib/format";
-import { ordinal } from "@/lib/onboarding";
 import { cn, firstParam } from "@/lib/utils";
 import type { AdminOverview, PackageWithItems } from "@/types/db";
 import { ArcsMotif } from "@/components/ui/logo";
-import { hasDecemberWithNovember, novemberDueDay } from "@/lib/schedule";
+import { dueDayText, hasDecemberWithNovember, novemberDueDay } from "@/lib/schedule";
 
 export const metadata: Metadata = { title: "Packages" };
 
@@ -140,7 +139,7 @@ async function PackagesContent({ searchParams }: { searchParams: PageProps<"/adm
                     </p>
                   )}
                   <p className="tnum mt-2 text-xs text-ink-400">
-                    {naira(p.registration_fee_kobo)} registration · due on the {ordinal(p.due_day)} of each month
+                    {naira(p.registration_fee_kobo)} registration · due by {dueDayText(p.due_day)}
                     {hasDecemberWithNovember(p.start_month, p.duration_months) && <> · Nov and Dec together by {novemberDueDay(p.due_day)} Nov</>}
                   </p>
                   {(canSeeCustomers || canSeeProcurement) && (

@@ -96,12 +96,14 @@ async function main() {
     const rows = await all<{ month_index: number; due_date: string }>(
       `select month_index, due_date::text from public.installments where enrollment_id = $1 order by month_index`, [funmiEnrollment]);
     assert.equal(rows.length, 12);
-    assert.equal(rows[0].due_date, "2027-01-28");
+    // each month is due by its last day
+    assert.equal(rows[0].due_date, "2027-01-31");
     assert.equal(rows[1].due_date, "2027-02-28");
-    assert.equal(rows[9].due_date, "2027-10-28");
-    // no payments in December: November and December are both due by 20 November
-    assert.equal(rows[10].due_date, "2027-11-20");
-    assert.equal(rows[11].due_date, "2027-11-20");
+    assert.equal(rows[3].due_date, "2027-04-30");
+    assert.equal(rows[9].due_date, "2027-10-31");
+    // no payments in December: November and December are both due by 30 November
+    assert.equal(rows[10].due_date, "2027-11-30");
+    assert.equal(rows[11].due_date, "2027-11-30");
   });
 
   await test("duplicate enrollment on the same package is rejected", async () => {
@@ -224,12 +226,18 @@ async function main() {
     await assert.rejects(db.query(`select id from public.profiles`), /permission denied/);
   });
 
-  await test("visitors see the Port Harcourt and Benin City hubs, the terms and contacts", async () => {
-    const cps = await all<{ name: string; state: string }>(`select name, state from public.collection_points where is_active order by sort_order`);
-    assert.deepEqual(cps.map((c) => [c.name, c.state]), [["Port Harcourt", "Rivers"], ["Benin City", "Edo"]]);
+  await test("visitors see the Port Harcourt and Benin City hubs, nationwide delivery, the terms and contacts", async () => {
+    const cps = await all<{ name: string; state: string | null; kind: string }>(`select name, state, kind from public.collection_points where is_active order by sort_order`);
+    assert.deepEqual(cps.map((c) => [c.name, c.state, c.kind]), [
+      ["Port Harcourt", "Rivers", "pickup"],
+      ["Benin City", "Edo", "pickup"],
+      ["Nationwide delivery", null, "delivery"],
+    ]);
     const s = await one<{ terms_content: string; support_email: string; whatsapp_number: string }>(
       `select terms_content, support_email, whatsapp_number from public.app_settings`);
     assert.match(s!.terms_content, /## 22\. Official Contact Information/);
+    assert.match(s!.terms_content, /on or before 30 November/);
+    assert.doesNotMatch(s!.terms_content, /20 November/);
     assert.equal(s!.support_email, "luxuriateenterprise@gmail.com");
     assert.equal(s!.whatsapp_number, "07036928121");
   });
@@ -424,7 +432,7 @@ async function main() {
     assert.equal(inst.length, 12);
     assert.deepEqual(inst.slice(0, 3).map((i) => i.paid), [true, true, false]);
     assert.ok(inst.every((i) => Number(i.amount_kobo) === 1_050_000));
-    assert.equal(inst[11].due_date, "2027-11-20", "December is still paid with November");
+    assert.equal(inst[11].due_date, "2027-11-30", "December is still paid with November");
   });
 
   await test("a change is refused once the money would cover the whole new package, or after six months", async () => {
@@ -535,16 +543,16 @@ async function main() {
     await as("service_role");
     const enr = (await one<{ id: string }>(`select public.create_enrollment($1, $2, $3) as id`, [bayo, await pkg("bronze"), portHarcourt]))!.id;
     await as("postgres");
-    // pretend January to October are paid and the plan is live, then look from 18 November
+    // pretend January to October are paid and the plan is live, then look from 28 November
     await db.query(`update public.enrollments set status = 'active' where id = $1`, [enr]);
     await db.query(`update public.installments set paid_at = now() where enrollment_id = $1 and month_index <= 10`, [enr]);
-    await db.query(`create or replace function public.lagos_today() returns date language sql stable set search_path = '' as $f$ select date '2027-11-18' $f$`);
+    await db.query(`create or replace function public.lagos_today() returns date language sql stable set search_path = '' as $f$ select date '2027-11-28' $f$`);
     try {
       await as("service_role");
       const r = await one<{ kind: string; amount_kobo: string; months_in_payment: number; through_month: string; due_date: string }>(
         `select kind, amount_kobo, months_in_payment, through_month::text, due_date::text from public.reminder_candidates() where enrollment_id = $1`, [enr]);
       assert.equal(r!.kind, "reminder");
-      assert.equal(r!.due_date, "2027-11-20");
+      assert.equal(r!.due_date, "2027-11-30");
       assert.equal(Number(r!.months_in_payment), 2);
       assert.equal(r!.through_month, "2027-12-01");
       assert.equal(Number(r!.amount_kobo), 2_100_000, "Bronze's November and December");
@@ -562,6 +570,35 @@ async function main() {
     const p = await one<{ registration_fee_kobo: string }>(`select registration_fee_kobo from public.packages where slug = 'gold' and cycle_year = 2027`);
     assert.equal(Number(p!.registration_fee_kobo), 350_000);
     await db.query(`update public.app_settings set registration_fee_kobo = 300000 where id = 1`);
+  });
+
+  await test("nationwide delivery names the customer's state on the plan", async () => {
+    await as("postgres");
+    const ngozi = await mkUser("ngozi@example.com", "Ngozi Eze");
+    await as("service_role");
+    const delivery = "00000000-0000-4000-8000-000000000108";
+    const enr = (await one<{ id: string }>(`select public.create_enrollment($1, $2, $3) as id`, [ngozi, await pkg("silver"), delivery]))!.id;
+    await db.query(`update public.enrollments set delivery_state = 'Lagos' where id = $1`, [enr]);
+    const e = await one<{ collection_point_name: string; collection_point_address: string; collection_point_kind: string; delivery_state: string }>(
+      `select collection_point_name, collection_point_address, collection_point_kind, delivery_state from public.enrollment_overview where id = $1`, [enr]);
+    assert.equal(e!.collection_point_name, "Nationwide delivery · Lagos");
+    assert.equal(e!.collection_point_address, "Home delivery to Lagos");
+    assert.equal(e!.collection_point_kind, "delivery");
+    const ph = await one<{ collection_point_kind: string; collection_point_name: string }>(
+      `select collection_point_kind, collection_point_name from public.enrollment_overview where id = $1`, [funmiEnrollment]);
+    assert.deepEqual([ph!.collection_point_kind, ph!.collection_point_name], ["pickup", "Port Harcourt"]);
+  });
+
+  await test("contact messages are private to staff who can see customers", async () => {
+    await as("service_role");
+    await db.query(`insert into public.contact_messages (full_name, email, topic, message) values ('Ada Obi', 'ada@example.com', 'delivery', 'Do you deliver to Kano?')`);
+    await as("anon");
+    await assert.rejects(db.query(`select id from public.contact_messages`), /permission denied/);
+    await assert.rejects(db.query(`insert into public.contact_messages (full_name, email, message) values ('x y', 'x@y.z', 'hello there')`), /permission denied/);
+    await as("authenticated", funmi);
+    assert.equal((await all(`select id from public.contact_messages`)).length, 0, "customers see none");
+    await as("authenticated", owner);
+    assert.equal((await all(`select id from public.contact_messages`)).length, 1, "the owner sees them");
   });
 
   console.log(`\n\x1b[32m${passed} database tests passed.\x1b[0m\n`);

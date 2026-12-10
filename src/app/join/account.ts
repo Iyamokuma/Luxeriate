@@ -16,5 +16,6 @@ export function accountFromSession(session: Session | null) {
     emergency_contact_name: p.emergency_contact_name ?? "",
     emergency_contact_phone: p.emergency_contact_phone ?? "",
     preferred_collection_point_id: p.preferred_collection_point_id ?? null,
+    preferred_delivery_state: p.preferred_delivery_state ?? null,
   };
 }

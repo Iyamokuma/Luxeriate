@@ -19,7 +19,8 @@ type Account = {
   referralCode: string | null;
   monthlyKobo: number;
   nextDue: string | null;
-  collectAt: string | null;
+  /** "Collect at Port Harcourt" or "Delivery to Lagos" */
+  place: string | null;
   lastMonth: string;
   siteUrl: string;
 };
@@ -98,7 +99,7 @@ export function PaymentFeedback({ account }: { account: Account }) {
                   holder={a.fullName}
                   code={a.customerCode}
                   readyMonth={a.lastMonth}
-                  collectAt={a.collectAt}
+                  place={a.place}
                   sheen="open"
                   compact
                   className="ring-1 ring-white/10"
@@ -125,7 +126,7 @@ export function PaymentFeedback({ account }: { account: Account }) {
                   <Next icon={Receipt} title="Watch your balance grow">
                     Every payment shows on your account with a PDF receipt.
                   </Next>
-                  <Next icon={MapPin} title={a.collectAt ? `Collect at ${a.collectAt}` : "Collect your package"}>
+                  <Next icon={MapPin} title={a.place ?? "Collect your package"}>
                     After your final month, {formatMonth(a.lastMonth)}.
                   </Next>
                 </ol>

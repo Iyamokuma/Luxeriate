@@ -48,7 +48,7 @@ async function CustomerContent({ params }: { params: PageProps<"/admin/customers
     db.from("profiles").select("*").eq("id", e.user_id).single<Profile>(),
     db.from("enrollment_overview").select("id, package_name, cycle_year, status").eq("user_id", e.user_id).neq("id", id),
     db.from("enrollment_overview").select("id, full_name, package_name, status").eq("referred_by_enrollment_id", id),
-    db.from("collection_points").select("id, name").eq("is_active", true).order("sort_order"),
+    db.from("collection_points").select("*").eq("is_active", true).order("sort_order"),
   ]);
 
   const installments = (inst.data ?? []) as InstallmentOverview[];
@@ -266,10 +266,10 @@ async function CustomerContent({ params }: { params: PageProps<"/admin/customers
             <CardContent className="space-y-4 text-sm">
               <div>
                 <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-ink-400">
-                  <MapPin className="size-3.5" /> Collection point
+                  <MapPin className="size-3.5" /> Collection or delivery
                 </p>
                 {canEdit && isOpen ? (
-                  <CollectionPointSelect enrollmentId={e.id} value={e.collection_point_id} points={points.data ?? []} />
+                  <CollectionPointSelect enrollmentId={e.id} value={e.collection_point_id} deliveryState={e.delivery_state} points={points.data ?? []} />
                 ) : (
                   <p className="text-ink-800">{e.collection_point_name ?? "—"}</p>
                 )}

@@ -8,9 +8,8 @@ import { ArrowLeft, ArrowRight, CalendarCheck2, Check, ChevronRight, Gift, Shopp
 import { Button } from "@/components/ui/button";
 import { FOOD } from "@/lib/food-photos";
 import { contributionPeriod, lagosToday, monthName, naira } from "@/lib/format";
-import { ordinal } from "@/lib/onboarding";
 import { qtyLabel } from "@/lib/quantity";
-import { contributionSchedule, hasDecemberWithNovember, monthAt, monthsDueBy, novemberDueDay, type ScheduledMonth } from "@/lib/schedule";
+import { contributionSchedule, dueDayShort, hasDecemberWithNovember, monthAt, monthsDueBy, novemberDueDay, type ScheduledMonth } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 import type { PackageWithItems } from "@/types/db";
 
@@ -80,14 +79,19 @@ function overlay(card: HTMLElement, from: DOMRect) {
 
 export function PackageBrowser({
   packages,
-  hubNames,
+  hubNames: hubs,
+  delivers = false,
 }: {
   packages: PackageWithItems[];
   /** collection point names, e.g. ["Port Harcourt", "Benin City"] */
   hubNames: string[];
+  /** nationwide delivery is offered too */
+  delivers?: boolean;
   /** kept for callers; the card always starts a package with its registration fee */
   registrationOnly?: boolean;
 }) {
+  // "Port Harcourt, Benin City or home delivery"
+  const hubNames = delivers ? [...hubs, "home delivery"] : hubs;
   const [open, setOpen] = useState(false);
   const [slug, setSlug] = useState<string | null>(null);
   const pkg = packages.find((p) => p.slug === slug) ?? null;
@@ -270,7 +274,9 @@ export function PackageBrowser({
                   </li>
                   <li className="flex items-start gap-2.5">
                     <ShoppingBasket className="mt-0.5 size-4 shrink-0 text-forest-600" />
-                    {hubNames.length ? `Collect in ${hubNames.join(" or ")} at the end of the year` : "Collect at the end of the year"}
+                    {hubs.length
+                      ? `Collect in ${orList(hubs)}${delivers ? ", or get it delivered to any state," : ""} at the end of the year`
+                      : "Collect at the end of the year"}
                   </li>
                 </ul>
               </div>
@@ -357,6 +363,11 @@ function PackageTile({ pkg, onView }: { pkg: PackageWithItems; onView: (slug: st
   );
 }
 
+/** "A or B", "A, B or C" */
+function orList(list: string[]) {
+  return list.length > 1 ? `${list.slice(0, -1).join(", ")} or ${list[list.length - 1]}` : (list[0] ?? "");
+}
+
 type PlanRow = { when: string; what: string; note?: string; tone?: "start" | "together" | "end" };
 
 /**
@@ -377,11 +388,10 @@ function planRows(pkg: PackageWithItems, paidToday: number, hubNames: string[]):
   let run: ScheduledMonth[] = [];
   const flush = () => {
     if (!run.length) return;
-    const day = Number(run[0].due.slice(8, 10));
     rows.push({
       when: run.length > 1 ? `${monthName(run[0].month)} – ${monthName(run[run.length - 1].month)}` : monthName(run[0].month, "long"),
       what: run.length > 1 ? `${naira(monthly)} a month` : naira(monthly),
-      note: `by the ${ordinal(day)}`,
+      note: dueDayShort(pkg.due_day) === "Month end" ? "by month end" : `by the ${dueDayShort(pkg.due_day)}`,
     });
     run = [];
   };
@@ -394,9 +404,6 @@ function planRows(pkg: PackageWithItems, paidToday: number, hubNames: string[]):
         note: `by ${Number(slot[0].due.slice(8, 10))} ${monthName(slot[0].due, "long")}`,
         tone: "together",
       });
-    } else if (run.length && run[run.length - 1].due.slice(8, 10) !== slot[0].due.slice(8, 10)) {
-      flush();
-      run.push(slot[0]);
     } else {
       run.push(slot[0]);
     }
@@ -406,7 +413,7 @@ function planRows(pkg: PackageWithItems, paidToday: number, hubNames: string[]):
   rows.push({
     when: end.slice(5, 7) === "12" ? "December" : `After ${monthName(end)}`,
     what: "Collect your foodstuff",
-    note: hubNames.length ? hubNames.join(" or ") : "at your collection point",
+    note: hubNames.length ? orList(hubNames) : "at your collection point",
     tone: "end",
   });
   return rows;

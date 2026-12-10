@@ -165,9 +165,15 @@ export function PlanHero({
             {naira(e.savings_return_kobo)}
           </Fact>
         ) : (
-          <Fact label="Collection point" sub={e.collection_point_address ?? undefined}>
-            {e.collection_point_name ?? "—"}
-          </Fact>
+          e.collection_point_kind === "delivery" ? (
+            <Fact label="Delivery" sub="Home delivery">
+              {e.delivery_state ?? "Your state"}
+            </Fact>
+          ) : (
+            <Fact label="Collection point" sub={e.collection_point_address ?? undefined}>
+              {e.collection_point_name ?? "—"}
+            </Fact>
+          )
         )}
       </dl>
     </section>

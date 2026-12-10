@@ -30,6 +30,8 @@ export interface Profile {
   /** the customer ID issued at registration */
   customer_code?: string | null;
   preferred_collection_point_id?: string | null;
+  /** the state to deliver to, when the preferred point is nationwide delivery (migration 20261210000100) */
+  preferred_delivery_state?: string | null;
   referred_by_enrollment_id?: string | null;
 }
 
@@ -49,6 +51,7 @@ export interface MemberOverview {
   preferred_collection_point_id: string | null;
   preferred_collection_point_name: string | null;
   plans: number;
+  preferred_delivery_state?: string | null;
 }
 
 export interface CollectionPoint {
@@ -59,6 +62,8 @@ export interface CollectionPoint {
   phone: string | null;
   is_active: boolean;
   sort_order: number;
+  /** "delivery" is nationwide delivery to the state the customer picks (migration 20261210000100; absent before it) */
+  kind?: "pickup" | "delivery";
 }
 
 export interface PackageItem {
@@ -143,6 +148,9 @@ export interface EnrollmentOverview {
   late_count: number;
   last_paid_at: string | null;
   referred_by_code: string | null;
+  /** set when the plan is delivered (migration 20261210000100; absent before it) */
+  delivery_state?: string | null;
+  collection_point_kind?: "pickup" | "delivery";
 }
 
 export interface InstallmentOverview {

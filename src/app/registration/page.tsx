@@ -14,6 +14,7 @@ import { getMyEnrollments } from "@/lib/data/customer";
 import { firstName, formatMonth, naira } from "@/lib/format";
 import { firstParam } from "@/lib/utils";
 import type { InstallmentOverview } from "@/types/db";
+import { WhatsAppButton } from "@/components/marketing/whatsapp";
 import { PaymentNotice } from "./payment-notice";
 
 export const metadata: Metadata = { title: "Finish opening your account" };
@@ -39,6 +40,7 @@ export default function RegistrationPage(props: PageProps<"/registration">) {
           <Finish searchParams={props.searchParams} />
         </Suspense>
       </main>
+      <WhatsAppButton />
     </div>
   );
 }

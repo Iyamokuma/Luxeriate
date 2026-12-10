@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { LogoFull } from "@/components/ui/logo";
 import { PhotoTrio } from "@/components/marketing/food-visuals";
 import { PantryStage } from "@/components/three/pantry-stage";
-import { getCatalog, getCollectionPoints, getPublicSettings } from "@/lib/data/catalog";
+import { getCatalog, getCollectionPoints, getPublicSettings, splitPoints } from "@/lib/data/catalog";
 import { monthName, naira, whatsappLink } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -31,12 +31,14 @@ export default async function AboutPage() {
     : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const cheapest = packages.reduce((m, p) => Math.min(m, p.monthly_amount_kobo), Infinity);
   const duration = packages[0]?.duration_months ?? 12;
+  const { hubs, delivery } = splitPoints(points);
 
   const facts = [
     packages.length > 0 && { value: String(packages.length), label: "packages to choose from" },
     { value: String(duration), label: "monthly payments, then collection" },
     packages.length > 0 && { value: naira(cheapest), label: "a month, for the smallest package" },
-    points.length > 0 && { value: String(points.length), label: points.length === 1 ? "collection hub" : "collection hubs" },
+    hubs.length > 0 && { value: String(hubs.length), label: hubs.length === 1 ? "collection hub" : "collection hubs" },
+    delivery && { value: "36 + FCT", label: "states we deliver to" },
   ].filter(Boolean) as { value: string; label: string }[];
 
   const contact = [
@@ -147,8 +149,10 @@ export default async function AboutPage() {
                 d: "An email arrives before each due date. You can pay ahead whenever you like, by card, bank transfer or USSD, from any phone.",
               },
               {
-                t: "Collection close to home",
-                d: "You pick a collection point when you join, and we tell you as your package is prepared, ready and scheduled for collection.",
+                t: delivery ? "Collected or delivered" : "Collection close to home",
+                d: delivery
+                  ? "You pick a collection point, or delivery to your state, when you join, and we tell you as your package is prepared, ready and on its way."
+                  : "You pick a collection point when you join, and we tell you as your package is prepared, ready and scheduled for collection.",
               },
             ].map((p, i) => (
               <li key={p.t} className="border-t border-ink-900/15 pt-5">

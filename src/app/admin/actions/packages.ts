@@ -32,7 +32,7 @@ const packageSchema = z.object({
   savings_return: naira,
   start_month: z.string().regex(/^\d{4}-\d{2}$/, "Choose the first contribution month"),
   end_month: z.string().regex(/^\d{4}-\d{2}$/, "Choose the last contribution month"),
-  due_day: z.coerce.number().int().min(1, "1–28").max(28, "1–28"),
+  due_day: z.coerce.number().int().refine((d) => (d >= 1 && d <= 28) || d === 31, "Choose a due day"),
   is_open: z.boolean(),
   sort_order: z.coerce.number().int().min(0).max(999),
   items: z

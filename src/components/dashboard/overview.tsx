@@ -15,7 +15,7 @@ import { PaymentFeedback } from "@/components/dashboard/welcome";
 import { CHANNEL_LABEL } from "@/lib/constants";
 import { journey, paymentRecord, standing, type PaymentRecord } from "@/lib/customer-insights";
 import { env } from "@/lib/env";
-import { formatDate, formatMonth, greeting, lagosToday, naira, percent, plural } from "@/lib/format";
+import { formatDate, formatMonth, greeting, lagosToday, naira, percent, placeText, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { EnrollmentEvent, EnrollmentOverview, InstallmentOverview, PackageItem, PaymentOverview, Profile } from "@/types/db";
 
@@ -108,7 +108,7 @@ export function DashboardOverview({
           referralCode: e.referral_code,
           monthlyKobo: e.monthly_amount_kobo,
           nextDue: e.next_due_date,
-          collectAt: e.collection_point_name,
+          place: placeText({ name: e.collection_point_name, kind: e.collection_point_kind, deliveryState: e.delivery_state }),
           lastMonth,
           siteUrl: env.siteUrl,
         }}

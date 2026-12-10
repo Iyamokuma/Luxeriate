@@ -7,6 +7,7 @@ import { getSession, isStaff } from "@/lib/auth";
 import { startPayment, startRegistrationPayment, type StartPaymentResult } from "@/lib/payments";
 import { membershipReady } from "@/lib/db-features";
 import { accountSchema, detailsSchema, fieldErrors, normalisePhone, termsSchema } from "@/lib/validation";
+import type { CollectionPoint } from "@/types/db";
 
 export async function checkReferral(code: string) {
   const c = code.trim().toUpperCase();
@@ -26,6 +27,26 @@ const ENROLL_ERRORS: Record<string, { message: string; step?: number; field?: st
   COLLECTION_POINT_INVALID: { message: "Please choose a collection point.", step: 0, field: "collection_point_id" },
   REFERRAL_INVALID: { message: "That referral code isn't valid.", step: 0, field: "referral_code" },
 };
+
+/**
+ * The chosen collection point, and the state to deliver to when it is
+ * nationwide delivery. Null when the point can't be chosen.
+ */
+type Place =
+  | { ok: true; columns: { delivery_state?: string | null } }
+  | { ok: false; error: string; fieldErrors: Record<string, string> };
+
+async function resolvePlace(admin: ReturnType<typeof createAdminClient>, pointId: string, deliveryState: string | undefined): Promise<Place> {
+  const { data: point } = await admin.from("collection_points").select("*").eq("id", pointId).eq("is_active", true).maybeSingle<CollectionPoint>();
+  if (!point) return { ok: false, fieldErrors: { collection_point_id: "Please choose a collection point." }, error: "Please choose a collection point." };
+  // before migration 20261210000100 there is no delivery (and no column to save a state in)
+  if (point.kind === undefined) return { ok: true, columns: {} };
+  if (point.kind !== "delivery") return { ok: true, columns: { delivery_state: null } };
+  if (!deliveryState) {
+    return { ok: false, fieldErrors: { delivery_state: "Choose the state we should deliver to" }, error: "Choose the state we should deliver to." };
+  }
+  return { ok: true, columns: { delivery_state: deliveryState } };
+}
 
 export async function registerAndPay(input: {
   packageId: string;
@@ -55,6 +76,9 @@ export async function registerAndPay(input: {
   }
 
   const admin = createAdminClient();
+  const place = await resolvePlace(admin, d.collection_point_id, d.delivery_state);
+  if (!place.ok) return { ok: false, error: place.error, fieldErrors: place.fieldErrors, step: 0 };
+
   let userId = session?.userId;
   let createdNow = false;
 
@@ -129,6 +153,15 @@ export async function registerAndPay(input: {
     enrollmentId = created as string;
   }
 
+  // where the package goes: a collection point, or delivery to a state
+  {
+    const { error } = await admin
+      .from("enrollments")
+      .update({ collection_point_id: d.collection_point_id, ...place.columns })
+      .eq("id", enrollmentId!);
+    if (error) console.error("[join] collection point not saved", error);
+  }
+
   if (createdNow) {
     const supabase = await createClient("customer");
     await supabase.auth.signInWithPassword({ email: d.email, password: input.account!.password });
@@ -186,8 +219,8 @@ export async function registerMember(input: {
     referredBy = ref.id as string;
   }
 
-  const { data: point } = await admin.from("collection_points").select("id").eq("id", d.collection_point_id).eq("is_active", true).maybeSingle();
-  if (!point) return { ok: false, error: "Please choose a collection point.", fieldErrors: { collection_point_id: "Please choose a collection point." }, step: 0 };
+  const place = await resolvePlace(admin, d.collection_point_id, d.delivery_state);
+  if (!place.ok) return { ok: false, error: place.error, fieldErrors: place.fieldErrors, step: 0 };
 
   let userId = session?.userId;
   let createdNow = false;
@@ -222,6 +255,7 @@ export async function registerMember(input: {
       emergency_contact_name: d.emergency_contact_name,
       emergency_contact_phone: normalisePhone(d.emergency_contact_phone),
       preferred_collection_point_id: d.collection_point_id,
+      ...("delivery_state" in place.columns ? { preferred_delivery_state: place.columns.delivery_state } : {}),
       ...(referredBy ? { referred_by_enrollment_id: referredBy } : {}),
     })
     .eq("id", userId);

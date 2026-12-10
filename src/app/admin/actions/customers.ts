@@ -6,7 +6,8 @@ import { authorize } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { notifyPaymentResult } from "@/lib/email/notify";
 import { fieldErrors, normalisePhone, profileUpdateSchema } from "@/lib/validation";
-import type { FinalizeResult } from "@/types/db";
+import { NIGERIA } from "@/lib/data/nigeria";
+import type { CollectionPoint, FinalizeResult } from "@/types/db";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
@@ -36,14 +37,25 @@ export async function updateCustomer(userId: string, values: Record<string, stri
   return { ok: true, message: "Customer details saved." };
 }
 
-export async function changeCollectionPoint(enrollmentId: string, pointId: string): Promise<ActionResult> {
+export async function changeCollectionPoint(enrollmentId: string, pointId: string, deliveryState?: string): Promise<ActionResult> {
   const auth = await authorize("customers.edit");
   if (!auth.ok) return auth;
-  const { data, error } = await auth.session.supabase.from("enrollments").update({ collection_point_id: pointId }).eq("id", enrollmentId).select("id, customer_code");
+  const db = auth.session.supabase;
+  const { data: point } = await db.from("collection_points").select("*").eq("id", pointId).maybeSingle<CollectionPoint>();
+  if (!point) return { ok: false, error: "Choose a collection point." };
+  const delivery = point.kind === "delivery";
+  if (delivery && !(deliveryState && deliveryState in NIGERIA)) return { ok: false, error: "Choose the state to deliver to." };
+  const update = {
+    collection_point_id: pointId,
+    // the column exists from migration 20261210000100, which also adds `kind`
+    ...(point.kind ? { delivery_state: delivery ? deliveryState! : null } : {}),
+  };
+  const { data, error } = await db.from("enrollments").update(update).eq("id", enrollmentId).select("id, customer_code");
   if (error || !data?.length) return { ok: false, error: "We couldn't change the collection point." };
-  await logActivity(auth.session, "enrollment.collection_point", `Changed collection point for ${data[0].customer_code ?? "customer"}`, { type: "enrollment", id: enrollmentId }, { collection_point_id: pointId });
+  const where = delivery ? `delivery to ${deliveryState}` : point.name;
+  await logActivity(auth.session, "enrollment.collection_point", `Changed ${data[0].customer_code ?? "customer"} to ${where}`, { type: "enrollment", id: enrollmentId }, update);
   refresh();
-  return { ok: true, message: "Collection point updated." };
+  return { ok: true, message: delivery ? `Delivery to ${deliveryState} saved.` : "Collection point updated." };
 }
 
 export async function recordOfflinePayment(enrollmentId: string, months: number, note: string, paidAt: string): Promise<ActionResult> {

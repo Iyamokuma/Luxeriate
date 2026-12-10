@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, CalendarDays, Gift, Lock, MapPin, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Gift, Lock, MapPin, ShieldCheck, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PackageCard } from "@/components/marketing/package-card";
 import { isFeatured } from "@/lib/packages";
 import { contributionPeriod, monthName, naira } from "@/lib/format";
-import { decemberRule, paymentSlots, slotLabel } from "@/lib/schedule";
+import { decemberRule, dueDayText, paymentSlots, slotLabel } from "@/lib/schedule";
 import { qtyLabel } from "@/lib/quantity";
 import { THEME_STYLES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -147,8 +147,7 @@ export function PackageDetail({
                 </h2>
               </div>
               <p className="flex items-center gap-2 text-sm text-ink-500">
-                <CalendarDays className="size-4 text-forest-600" /> Due on the {pkg.due_day}
-                {ordinal(pkg.due_day)} of each month
+                <CalendarDays className="size-4 text-forest-600" /> Due by {dueDayText(pkg.due_day)}
               </p>
             </div>
             <div className="mt-6 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
@@ -178,18 +177,30 @@ export function PackageDetail({
 
           {points.length > 0 && (
             <section className="card p-6 sm:p-8">
-              <p className="eyebrow text-forest-600">Collection points</p>
-              <h2 className="mt-1 font-display text-2xl font-semibold text-ink-900">Collect close to home</h2>
+              <p className="eyebrow text-forest-600">{points.some((p) => p.kind === "delivery") ? "Collection and delivery" : "Collection points"}</p>
+              <h2 className="mt-1 font-display text-2xl font-semibold text-ink-900">
+                {points.some((p) => p.kind === "delivery") ? "Collect it, or we deliver" : "Collect close to home"}
+              </h2>
               <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-                {points.map((p) => (
-                  <li key={p.id} className="flex items-start gap-3 rounded-2xl bg-sand/60 p-4">
-                    <MapPin className="mt-0.5 size-4 shrink-0 text-clay-500" />
-                    <div>
-                      <p className="font-semibold text-ink-900">{p.name}</p>
-                      <p className="text-sm text-ink-500">{p.address}</p>
-                    </div>
-                  </li>
-                ))}
+                {points.map((p) =>
+                  p.kind === "delivery" ? (
+                    <li key={p.id} className="flex items-start gap-3 rounded-2xl bg-forest-50 p-4 ring-1 ring-inset ring-forest-100 sm:col-span-2">
+                      <Truck className="mt-0.5 size-4 shrink-0 text-forest-700" />
+                      <div>
+                        <p className="font-semibold text-ink-900">{p.name}</p>
+                        <p className="text-sm text-ink-500">Delivered to your address in any state in Nigeria. Pick your state when you join.</p>
+                      </div>
+                    </li>
+                  ) : (
+                    <li key={p.id} className="flex items-start gap-3 rounded-2xl bg-sand/60 p-4">
+                      <MapPin className="mt-0.5 size-4 shrink-0 text-clay-500" />
+                      <div>
+                        <p className="font-semibold text-ink-900">{p.name}</p>
+                        <p className="text-sm text-ink-500">{p.address}</p>
+                      </div>
+                    </li>
+                  ),
+                )}
               </ul>
             </section>
           )}
@@ -263,7 +274,7 @@ export function PackageDetail({
 
       {/* Mobile sticky bar */}
       {pkg.is_open && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-cream/95 px-4 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-3 backdrop-blur-xl lg:hidden">
+        <div data-bottom-bar="lg" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-cream/95 px-4 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-3 backdrop-blur-xl lg:hidden">
           <div className="mx-auto flex max-w-xl items-center justify-between gap-4">
             <div>
               <p className="font-mono text-xl font-medium tracking-[-0.04em] text-ink-900">
@@ -296,9 +307,4 @@ function Row({ label, value, accent }: { label: string; value: string; accent?: 
   );
 }
 
-function ordinal(n: number) {
-  const s = ["th", "st", "nd", "rd"];
-  const v = n % 100;
-  return s[(v - 20) % 10] || s[v] || s[0];
-}
 

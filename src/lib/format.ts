@@ -115,6 +115,12 @@ export function intlPhone(phone: string | null | undefined) {
   return digits;
 }
 
+/** "Collect at Port Harcourt", or "Delivery to Lagos" for nationwide delivery. */
+export function placeText(p: { name?: string | null; kind?: string | null; deliveryState?: string | null }) {
+  if (!p.name) return null;
+  return p.kind === "delivery" ? `Delivery to ${p.deliveryState || "your state"}` : `Collect at ${p.name}`;
+}
+
 export function whatsappLink(phone: string | null | undefined, text?: string) {
   const p = intlPhone(phone);
   const q = text ? `?text=${encodeURIComponent(text)}` : "";

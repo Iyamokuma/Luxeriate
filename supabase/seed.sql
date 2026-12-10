@@ -12,7 +12,7 @@ insert into public.collection_points (id, name, address, state, sort_order) valu
   ('00000000-0000-4000-8000-000000000107', 'Benin City', 'No. 53 PZ Road, off Sapele Road, Benin City', 'Edo', 2)
 on conflict (id) do nothing;
 
-insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000201', 2027, 'student', 'Student', 'Light, smart essentials for students and young singles.', null, 'oat', 850000, 300000, 2000000, 12, '2027-01-01', 28, 1) on conflict (id) do nothing;
+insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000201', 2027, 'student', 'Student', 'Light, smart essentials for students and young singles.', null, 'oat', 850000, 300000, 2000000, 12, '2027-01-01', 31, 1) on conflict (id) do nothing;
 insert into public.package_items (package_id, name, quantity, unit, sort_order) values
   ('00000000-0000-4000-8000-000000000201', 'Rice (10kg bag)', 1, 'bags', 1),
   ('00000000-0000-4000-8000-000000000201', 'Groundnut oil', 2, 'litres', 2),
@@ -31,7 +31,7 @@ insert into public.package_items (package_id, name, quantity, unit, sort_order) 
   ('00000000-0000-4000-8000-000000000201', 'Detergent powder', 1, 'packs', 15),
   ('00000000-0000-4000-8000-000000000201', 'Washing soap (bar)', 3, 'pieces', 16);
 
-insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000202', 2027, 'bronze', 'Bronze', 'The everyday staples for a small home.', null, 'oat', 1050000, 300000, 0, 12, '2027-01-01', 28, 2) on conflict (id) do nothing;
+insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000202', 2027, 'bronze', 'Bronze', 'The everyday staples for a small home.', null, 'oat', 1050000, 300000, 0, 12, '2027-01-01', 31, 2) on conflict (id) do nothing;
 insert into public.package_items (package_id, name, quantity, unit, sort_order) values
   ('00000000-0000-4000-8000-000000000202', 'Rice (10kg bag)', 1, 'bags', 1),
   ('00000000-0000-4000-8000-000000000202', 'Groundnut oil', 3, 'litres', 2),
@@ -54,7 +54,7 @@ insert into public.package_items (package_id, name, quantity, unit, sort_order) 
   ('00000000-0000-4000-8000-000000000202', 'Spices', 1, 'included', 19),
   ('00000000-0000-4000-8000-000000000202', 'Soda', 1, 'packs', 20);
 
-insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000203', 2027, 'silver', 'Silver', 'A 25kg bag of rice, yam and a fuller pantry.', null, 'sage', 1450000, 300000, 0, 12, '2027-01-01', 28, 3) on conflict (id) do nothing;
+insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000203', 2027, 'silver', 'Silver', 'A 25kg bag of rice, yam and a fuller pantry.', null, 'sage', 1450000, 300000, 0, 12, '2027-01-01', 31, 3) on conflict (id) do nothing;
 insert into public.package_items (package_id, name, quantity, unit, sort_order) values
   ('00000000-0000-4000-8000-000000000203', 'Rice (25kg bag)', 1, 'bags', 1),
   ('00000000-0000-4000-8000-000000000203', 'Groundnut oil', 3, 'litres', 2),
@@ -78,7 +78,7 @@ insert into public.package_items (package_id, name, quantity, unit, sort_order) 
   ('00000000-0000-4000-8000-000000000203', 'Yam', 3, 'tubers', 20),
   ('00000000-0000-4000-8000-000000000203', 'Soda', 1, 'packs', 21);
 
-insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000204', 2027, 'silver-pro', 'Silver Pro', 'A full 50kg bag of rice and more of everything.', null, 'sage', 1850000, 300000, 0, 12, '2027-01-01', 28, 4) on conflict (id) do nothing;
+insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000204', 2027, 'silver-pro', 'Silver Pro', 'A full 50kg bag of rice and more of everything.', null, 'sage', 1850000, 300000, 0, 12, '2027-01-01', 31, 4) on conflict (id) do nothing;
 insert into public.package_items (package_id, name, quantity, unit, sort_order) values
   ('00000000-0000-4000-8000-000000000204', 'Rice (50kg bag)', 1, 'bags', 1),
   ('00000000-0000-4000-8000-000000000204', 'Groundnut oil', 3, 'litres', 2),
@@ -102,7 +102,7 @@ insert into public.package_items (package_id, name, quantity, unit, sort_order) 
   ('00000000-0000-4000-8000-000000000204', 'Yam', 4, 'tubers', 20),
   ('00000000-0000-4000-8000-000000000204', 'Soda', 1, 'packs', 21);
 
-insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000210', 2027, 'double-silver', 'Double Silver', 'Silver times two: two bags of rice and double of everything.', null, 'sage', 2950000, 300000, 0, 12, '2027-01-01', 28, 5) on conflict (id) do nothing;
+insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000210', 2027, 'double-silver', 'Double Silver', 'Silver times two: two bags of rice and double of everything.', null, 'sage', 2950000, 300000, 0, 12, '2027-01-01', 31, 5) on conflict (id) do nothing;
 insert into public.package_items (package_id, name, quantity, unit, sort_order) values
   ('00000000-0000-4000-8000-000000000210', 'Rice (25kg bag)', 2, 'bags', 1),
   ('00000000-0000-4000-8000-000000000210', 'Groundnut oil', 6, 'litres', 2),
@@ -126,7 +126,7 @@ insert into public.package_items (package_id, name, quantity, unit, sort_order) 
   ('00000000-0000-4000-8000-000000000210', 'Yam', 6, 'tubers', 20),
   ('00000000-0000-4000-8000-000000000210', 'Soda', 2, 'packs', 21);
 
-insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000205', 2027, 'gold', 'Gold', 'Our most loved family package, with yam, fish and breakfast.', 'Most popular', 'honey', 2250000, 300000, 0, 12, '2027-01-01', 28, 6) on conflict (id) do nothing;
+insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000205', 2027, 'gold', 'Gold', 'Our most loved family package, with yam, fish and breakfast.', 'Most popular', 'honey', 2250000, 300000, 0, 12, '2027-01-01', 31, 6) on conflict (id) do nothing;
 insert into public.package_items (package_id, name, quantity, unit, sort_order) values
   ('00000000-0000-4000-8000-000000000205', 'Rice (50kg bag)', 1, 'bags', 1),
   ('00000000-0000-4000-8000-000000000205', 'Groundnut oil', 5, 'litres', 2),
@@ -152,7 +152,7 @@ insert into public.package_items (package_id, name, quantity, unit, sort_order) 
   ('00000000-0000-4000-8000-000000000205', 'Onions', 1, 'included', 22),
   ('00000000-0000-4000-8000-000000000205', 'Soda', 1, 'cartons', 23);
 
-insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000206', 2027, 'platinum', 'Platinum', 'A generous kitchen for bigger homes, with a carton of milk and malt.', null, 'blush', 2650000, 300000, 0, 12, '2027-01-01', 28, 7) on conflict (id) do nothing;
+insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000206', 2027, 'platinum', 'Platinum', 'A generous kitchen for bigger homes, with a carton of milk and malt.', null, 'blush', 2650000, 300000, 0, 12, '2027-01-01', 31, 7) on conflict (id) do nothing;
 insert into public.package_items (package_id, name, quantity, unit, sort_order) values
   ('00000000-0000-4000-8000-000000000206', 'Rice (50kg bag)', 1, 'bags', 1),
   ('00000000-0000-4000-8000-000000000206', 'Groundnut oil', 5, 'litres', 2),
@@ -178,7 +178,7 @@ insert into public.package_items (package_id, name, quantity, unit, sort_order) 
   ('00000000-0000-4000-8000-000000000206', 'Butter (big)', 1, '', 22),
   ('00000000-0000-4000-8000-000000000206', 'Malt', 1, 'cartons', 23);
 
-insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000207', 2027, 'diamond', 'Diamond', 'The complete festive kitchen, from rice and beans to soup.', null, 'forest', 3550000, 300000, 5000000, 12, '2027-01-01', 28, 8) on conflict (id) do nothing;
+insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000207', 2027, 'diamond', 'Diamond', 'The complete festive kitchen, from rice and beans to soup.', null, 'forest', 3550000, 300000, 5000000, 12, '2027-01-01', 31, 8) on conflict (id) do nothing;
 insert into public.package_items (package_id, name, quantity, unit, sort_order) values
   ('00000000-0000-4000-8000-000000000207', 'Rice (50kg bag)', 1, 'bags', 1),
   ('00000000-0000-4000-8000-000000000207', 'Beans (10kg bag)', 1, 'bags', 2),
@@ -208,7 +208,7 @@ insert into public.package_items (package_id, name, quantity, unit, sort_order) 
   ('00000000-0000-4000-8000-000000000207', 'Butter (big)', 1, '', 26),
   ('00000000-0000-4000-8000-000000000207', 'Malt', 1, 'cartons', 27);
 
-insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000208', 2027, 'diamond-pro', 'Diamond Pro', 'More of the Diamond kitchen, with ₦100,000 back at the end.', 'Best value', 'forest', 4250000, 300000, 10000000, 12, '2027-01-01', 28, 9) on conflict (id) do nothing;
+insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000208', 2027, 'diamond-pro', 'Diamond Pro', 'More of the Diamond kitchen, with ₦100,000 back at the end.', 'Best value', 'forest', 4250000, 300000, 10000000, 12, '2027-01-01', 31, 9) on conflict (id) do nothing;
 insert into public.package_items (package_id, name, quantity, unit, sort_order) values
   ('00000000-0000-4000-8000-000000000208', 'Rice (50kg bag)', 1, 'bags', 1),
   ('00000000-0000-4000-8000-000000000208', 'Beans (10kg bag)', 1, 'bags', 2),
@@ -239,7 +239,7 @@ insert into public.package_items (package_id, name, quantity, unit, sort_order) 
   ('00000000-0000-4000-8000-000000000208', 'Corned beef', 4, 'tins', 27),
   ('00000000-0000-4000-8000-000000000208', 'Malt', 1, 'cartons', 28);
 
-insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000209', 2027, 'diamond-promax', 'Diamond Promax', 'Our grandest package: two bags of rice, a live goat and the works.', 'Premium', 'ink', 6550000, 300000, 20000000, 12, '2027-01-01', 28, 10) on conflict (id) do nothing;
+insert into public.packages (id, cycle_year, slug, name, tagline, badge, theme, monthly_amount_kobo, registration_fee_kobo, savings_return_kobo, duration_months, start_month, due_day, sort_order) values ('00000000-0000-4000-8000-000000000209', 2027, 'diamond-promax', 'Diamond Promax', 'Our grandest package: two bags of rice, a live goat and the works.', 'Premium', 'ink', 6550000, 300000, 20000000, 12, '2027-01-01', 31, 10) on conflict (id) do nothing;
 insert into public.package_items (package_id, name, quantity, unit, sort_order) values
   ('00000000-0000-4000-8000-000000000209', 'Rice (50kg bag)', 1, 'bags', 1),
   ('00000000-0000-4000-8000-000000000209', 'Rice (10kg bag)', 1, 'bags', 2),

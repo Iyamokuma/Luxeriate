@@ -2,7 +2,8 @@ import { SiteHeader } from "@/components/marketing/site-header";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { PackageBrowser } from "@/components/marketing/package-browser";
 import { RefCapture } from "@/components/marketing/ref-capture";
-import { getCatalog, getCollectionPoints } from "@/lib/data/catalog";
+import { WhatsAppButton } from "@/components/marketing/whatsapp";
+import { getCatalog, getCollectionPoints, splitPoints } from "@/lib/data/catalog";
 import { membershipReadyForSite } from "@/lib/db-features";
 
 export default function MarketingLayout({ children }: LayoutProps<"/">) {
@@ -13,6 +14,7 @@ export default function MarketingLayout({ children }: LayoutProps<"/">) {
       <SiteFooter />
       <Packages />
       <RefCapture />
+      <WhatsAppButton />
     </div>
   );
 }
@@ -20,5 +22,6 @@ export default function MarketingLayout({ children }: LayoutProps<"/">) {
 /** The "View our packages" modal, available on every public page. */
 async function Packages() {
   const [{ packages }, points, registrationOnly] = await Promise.all([getCatalog(), getCollectionPoints(), membershipReadyForSite()]);
-  return <PackageBrowser packages={packages} hubNames={points.map((p) => p.name)} registrationOnly={registrationOnly} />;
+  const { hubs, delivery } = splitPoints(points);
+  return <PackageBrowser packages={packages} hubNames={hubs.map((p) => p.name)} delivers={Boolean(delivery)} registrationOnly={registrationOnly} />;
 }

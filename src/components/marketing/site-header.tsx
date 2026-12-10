@@ -16,6 +16,7 @@ const NAV: { href: string; label: string; packages?: boolean }[] = [
   { href: "/#how-it-works", label: "How it works" },
   { href: "/#faq", label: "Questions" },
   { href: "/about", label: "About" },
+  { href: "/contact", label: "Contact" },
 ];
 
 function useSignedIn() {

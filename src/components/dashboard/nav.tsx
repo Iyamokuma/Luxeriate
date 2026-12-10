@@ -40,6 +40,7 @@ export function MobileTabBar() {
   const pathname = usePathname();
   return (
     <nav
+      data-bottom-bar="md"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-cream/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
       aria-label="Account"
     >

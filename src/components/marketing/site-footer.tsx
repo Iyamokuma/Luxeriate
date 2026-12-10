@@ -30,6 +30,7 @@ export async function SiteFooter() {
             ["/#why-us", "Why choose us"],
             ["/#faq", "Questions"],
             ["/about", "About us"],
+            ["/contact", "Contact us"],
             ["/terms", "Terms & conditions"],
           ]}
         />

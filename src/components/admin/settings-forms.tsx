@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, CircleAlert, MapPin, Pencil, Plus } from "lucide-react";
+import { CheckCircle2, CircleAlert, MapPin, Pencil, Plus, Truck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -152,7 +152,9 @@ function Points({ points }: { points: CollectionPoint[] }) {
       <CardHeader className="flex-row items-center justify-between">
         <div>
           <CardTitle>Collection points</CardTitle>
-          <p className="text-sm text-ink-500">Where customers pick up their packages. Inactive points stay on existing records but can&apos;t be chosen.</p>
+          <p className="text-sm text-ink-500">
+            Where customers pick up their packages, and nationwide delivery. Inactive points stay on existing records but can&apos;t be chosen.
+          </p>
         </div>
         <Button size="sm" onClick={() => setEditing({ is_active: true, sort_order: points.length + 1 })}>
           <Plus /> Add
@@ -162,9 +164,12 @@ function Points({ points }: { points: CollectionPoint[] }) {
         <ul className="divide-y divide-line border-t border-line">
           {points.map((p) => (
             <li key={p.id} className="flex items-center gap-3 px-5 py-3.5 sm:px-6">
-              <MapPin className="size-4 shrink-0 text-clay-500" />
+              {p.kind === "delivery" ? <Truck className="size-4 shrink-0 text-forest-600" /> : <MapPin className="size-4 shrink-0 text-clay-500" />}
               <div className="min-w-0 flex-1">
-                <p className="font-semibold text-ink-900">{p.name}</p>
+                <p className="font-semibold text-ink-900">
+                  {p.name}
+                  {p.kind === "delivery" && <span className="ml-2 text-xs font-medium text-ink-400">Customers pick their state</span>}
+                </p>
                 <p className="truncate text-sm text-ink-500">
                   {p.address}
                   {p.state ? `, ${p.state}` : ""}
@@ -191,14 +196,16 @@ function Points({ points }: { points: CollectionPoint[] }) {
               <Field label="Address" className="sm:col-span-2">
                 <Input value={editing.address ?? ""} onChange={(e) => setEditing({ ...editing, address: e.target.value })} />
               </Field>
-              <Field label="State">
-                <NativeSelect value={editing.state ?? ""} onChange={(e) => setEditing({ ...editing, state: e.target.value })}>
-                  <option value="">Select state</option>
-                  {STATES.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </NativeSelect>
-              </Field>
+              {editing.kind !== "delivery" && (
+                <Field label="State">
+                  <NativeSelect value={editing.state ?? ""} onChange={(e) => setEditing({ ...editing, state: e.target.value })}>
+                    <option value="">Select state</option>
+                    {STATES.map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+              )}
               <Field label="Phone" optional>
                 <Input value={editing.phone ?? ""} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} />
               </Field>

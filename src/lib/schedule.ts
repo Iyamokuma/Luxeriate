@@ -1,16 +1,18 @@
 /**
  * The contribution calendar.
  *
- * There are no payments in December: December's contribution is paid together
- * with November's, and both are due by 20 November (terms 9.1), or by the
- * package's due day if that is earlier. The database applies the same rule to
- * every plan's months (migration 20261208000100), so the website, the sign-up
+ * Each month is due by the package's due day. Every package uses 31, which
+ * means the last day of the month (28 February, 30 April, 31 May…). There are
+ * no payments in December: December's contribution is paid together with
+ * November's, and both are due by 30 November (terms 9.1). The database
+ * applies the same rule to every plan's months (`contribution_due_date`,
+ * migrations 20261208000100 and 20261210000100), so the website, the sign-up
  * form and the customer dashboard always agree.
  */
 import { monthName } from "@/lib/format";
 
-/** The latest day in November that November's and December's contributions are due. */
-export const FINAL_DUE_DAY = 20;
+/** The due day that means "the last day of the month". */
+export const LAST_DAY = 31;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -27,9 +29,8 @@ export function monthAt(start: string, i: number) {
 export function dueDateOf(month: string, dueDay: number, index = 2) {
   const y = Number(month.slice(0, 4));
   const m = Number(month.slice(5, 7));
-  const day = Math.min(Math.max(1, dueDay || 28), 28);
-  if (m === 11 || (m === 12 && index > 1)) return `${y}-11-${pad(novemberDueDay(day))}`;
-  return `${y}-${pad(m)}-${pad(day)}`;
+  if (m === 11 || (m === 12 && index > 1)) return `${y}-11-${pad(novemberDueDay(dueDay))}`;
+  return `${y}-${pad(m)}-${pad(Math.min(clampDay(dueDay), daysIn(y, m)))}`;
 }
 
 export type ScheduledMonth = { index: number; month: string; due: string };
@@ -75,9 +76,23 @@ export function hasDecemberWithNovember(start: string, duration: number) {
   return contributionSchedule(start, duration, 28).some((m) => m.index > 1 && m.month.slice(5, 7) === "12");
 }
 
-/** The day in November when November's and December's contributions are due. */
+const ordinal = (n: number) => n + (["th", "st", "nd", "rd"][(n % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n % 100] || "th");
+const clampDay = (dueDay: number) => Math.min(Math.max(1, dueDay || LAST_DAY), LAST_DAY);
+const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+/** The day in November when November's and December's contributions are due (30 for "the last day"). */
 export function novemberDueDay(dueDay: number) {
-  return Math.min(Math.max(1, dueDay || 28), FINAL_DUE_DAY);
+  return Math.min(clampDay(dueDay), 30);
+}
+
+/** "the last day of each month", or "the 15th of each month". */
+export function dueDayText(dueDay: number) {
+  return clampDay(dueDay) > 28 ? "the last day of each month" : `the ${ordinal(clampDay(dueDay))} of each month`;
+}
+
+/** Short form for tight spaces: "Month end" or "15th". */
+export function dueDayShort(dueDay: number) {
+  return clampDay(dueDay) > 28 ? "Month end" : ordinal(clampDay(dueDay));
 }
 
 /** The plain-English rule, for notes under a schedule. */

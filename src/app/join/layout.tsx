@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Lock } from "lucide-react";
 import { Logo } from "@/components/ui/logo";
+import { WhatsAppButton } from "@/components/marketing/whatsapp";
 
 export default function JoinLayout({ children }: LayoutProps<"/join">) {
   return (
@@ -16,6 +17,8 @@ export default function JoinLayout({ children }: LayoutProps<"/join">) {
         </div>
       </header>
       {children}
+      {/* on phones the form's own bar holds the main button, so the chat button waits for larger screens */}
+      <WhatsAppButton className="hidden lg:flex" />
     </div>
   );
 }

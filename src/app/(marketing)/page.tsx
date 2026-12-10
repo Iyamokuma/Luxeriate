@@ -7,7 +7,7 @@ import Image from "next/image";
 import { HeroCollage, MarketBand, PantryStrip } from "@/components/marketing/food-visuals";
 import { PantryStage } from "@/components/three/pantry-stage";
 import { FOOD } from "@/lib/food-photos";
-import { getCatalog, getCollectionPoints, getPublicSettings } from "@/lib/data/catalog";
+import { getCatalog, getCollectionPoints, getPublicSettings, splitPoints } from "@/lib/data/catalog";
 import { membershipReadyForSite } from "@/lib/db-features";
 import { monthName, naira, nairaShort, whatsappLink } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -77,8 +77,9 @@ export default async function HomePage() {
     getPublicSettings(),
     membershipReadyForSite(),
   ]);
-  // "Port Harcourt or Benin City"
-  const hubNames = points.map((p) => p.name).join(points.length > 2 ? ", " : " or ");
+  // "Port Harcourt or Benin City", plus nationwide delivery when it's on
+  const { hubs, delivery } = splitPoints(points);
+  const hubNames = hubs.map((p) => p.name).join(hubs.length > 2 ? ", " : " or ");
   const cheapest = packages.reduce((m, p) => Math.min(m, p.monthly_amount_kobo), Infinity);
   const fee = packages[0]?.registration_fee_kobo ?? 300_000;
   const months = packages[0]?.duration_months ?? 12;
@@ -148,7 +149,7 @@ export default async function HomePage() {
                 readyMonth={featured ? addMonths(featured.start_month, featured.duration_months - 1) : undefined}
               />
               <p className="sr-only">
-                Rice, pepper, tomatoes and beans from the market, with a Luxuriate savings card showing a customer&apos;s account number.
+                Luxuriate Mart&apos;s distribution day, a packed box and rows of palm oil, with a Luxuriate savings card showing a customer&apos;s account number.
               </p>
             </div>
           </div>
@@ -199,12 +200,19 @@ export default async function HomePage() {
             {[
               ["Every naira accounted for", "Each payment is checked with Paystack before it counts, and every one gets a numbered receipt."],
               ["No surprises in the box", "Every package lists each item and quantity before you pay anything."],
-              [
-                "Collection close to home",
-                points.length > 0
-                  ? `Collect in ${hubNames}: you choose your collection point when you join.`
-                  : "Collect at the point you choose when you join, once your package is ready.",
-              ],
+              delivery
+                ? [
+                    "Collect it, or we deliver",
+                    hubs.length > 0
+                      ? `Collect in ${hubNames}, or have it delivered to your door in any state in Nigeria. You choose when you join.`
+                      : "Have it delivered to your door in any state in Nigeria. You choose when you join.",
+                  ]
+                : [
+                    "Collection close to home",
+                    hubs.length > 0
+                      ? `Collect in ${hubNames}: you choose your collection point when you join.`
+                      : "Collect at the point you choose when you join, once your package is ready.",
+                  ],
             ].map(([t, d], i) => (
               <div key={t} className="grid grid-cols-[2.5rem_1fr] py-5">
                 <dt className="pt-0.5 font-mono text-[0.6875rem] text-honey-600">{String(i + 1).padStart(2, "0")}</dt>
@@ -331,7 +339,7 @@ export default async function HomePage() {
             }
             aside="No WhatsApp screenshots or handwritten lists. The website keeps the record, Paystack handles the money, and you can see exactly where you stand at any time."
           />
-          {featured && <YearStrip pkg={featured} fee={fee} regOnly={regOnly} />}
+          {featured && <YearStrip pkg={featured} fee={fee} regOnly={regOnly} delivers={Boolean(delivery)} />}
         </div>
       </section>
 
@@ -363,7 +371,7 @@ export default async function HomePage() {
               ))}
             </dl>
           </div>
-          <DashboardFragments hub={points[0]?.name ?? null} hubNames={hubNames} />
+          <DashboardFragments hub={hubs[0]?.name ?? null} hubNames={delivery && hubNames ? `${hubNames}, or delivered nationwide` : hubNames} />
         </div>
       </section>
 
@@ -483,14 +491,20 @@ export default async function HomePage() {
               {
                 q: "When and where do I collect my package?",
                 a: `After your final payment we buy and pack your foodstuff and email you as it moves from Preparing to Ready to Collection scheduled. ${
-                  points.length > 0
-                    ? `You collect it at the collection point you chose when you registered: ${points.map((p) => `${p.name} (${p.address})`).join(" or ")}.`
+                  hubs.length > 0
+                    ? `You collect it at the collection point you chose when you registered: ${hubs.map((p) => `${p.name} (${p.address})`).join(" or ")}.`
                     : "You collect it at the collection point you chose when you registered."
+                }${
+                  delivery ? " If you chose nationwide delivery, we bring it to your address in the state you picked and confirm the date with you first." : ""
                 } Someone else can collect for you with your authorisation.`,
               },
               {
+                q: "When is each payment due?",
+                a: "Each month is due by its last day: 28 February, 31 March, 30 April and so on through October. There's no payment in December: November and December are paid together, by 30 November. Your first month is paid when you join, and you can pay ahead at any time.",
+              },
+              {
                 q: "What if I miss a month?",
-                a: "We send a reminder before each due date, and you can catch up at any time from your dashboard. Under our terms, a month paid late attracts a ₦500 late fee. If your salary arrives in the first week of the month, tell us and we can agree a grace period until the 7th. Every contribution, including December's, must be in by 20 November so we can buy and pack in time.",
+                a: "We send a reminder before each due date, and you can catch up at any time from your dashboard. Under our terms, a month paid late attracts a ₦500 late fee. If your salary arrives in the first week of the month, tell us and we can agree a grace period until the 7th. Every contribution, including December's, must be in by 30 November so we can buy and pack in time.",
               },
               {
                 q: "Can I get a refund if I change my mind?",
@@ -608,7 +622,7 @@ function SectionHead({
 }
 
 /** A real package's year, laid out month by month with the four steps above it. */
-function YearStrip({ pkg, fee, regOnly }: { pkg: PackageWithItems; fee: number; regOnly: boolean }) {
+function YearStrip({ pkg, fee, regOnly, delivers }: { pkg: PackageWithItems; fee: number; regOnly: boolean; delivers: boolean }) {
   const feeNote = regOnly
     ? `Month 1 shown with the ${naira(fee)} registration fee, which can also be paid on its own first`
     : `Month 1 includes the ${naira(fee)} registration fee`;
@@ -634,7 +648,13 @@ function YearStrip({ pkg, fee, regOnly }: { pkg: PackageWithItems; fee: number; 
         ? `An email reminder before each due date. No payment in December: November and December are paid together by ${novemberDueDay(pkg.due_day)} November.`
         : "An email reminder three days before each due date. Pay ahead whenever you like; every payment is receipted.",
     },
-    { n: "04", t: "Collect", d: "After your last payment we buy and pack your foodstuff, keep you posted, and you collect at your chosen hub." },
+    {
+      n: "04",
+      t: delivers ? "Collect or receive" : "Collect",
+      d: delivers
+        ? "After your last payment we buy and pack your foodstuff, keep you posted, and you collect at your chosen hub or we deliver to your state."
+        : "After your last payment we buy and pack your foodstuff, keep you posted, and you collect at your chosen hub.",
+    },
   ];
 
   return (

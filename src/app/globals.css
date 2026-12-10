@@ -431,3 +431,18 @@
   .no-print { display: none !important; }
   body { background: white; }
 }
+
+/* The sticky WhatsApp button: bottom-right, lifted over any bar fixed to the
+   bottom of the screen (data-bottom-bar="md" or "lg" says where that bar ends). */
+.wa-fab { bottom: calc(1.25rem + env(safe-area-inset-bottom)); }
+body:has([data-bottom-bar]) .wa-fab { bottom: calc(5.75rem + env(safe-area-inset-bottom)); }
+@media (min-width: 768px) {
+  body:has([data-bottom-bar="md"]) .wa-fab { bottom: calc(1.5rem + env(safe-area-inset-bottom)); }
+}
+@media (min-width: 1024px) {
+  body:has([data-bottom-bar="lg"]) .wa-fab { bottom: calc(1.5rem + env(safe-area-inset-bottom)); }
+}
+@keyframes wa-ping {
+  0% { transform: scale(1); opacity: 0.55; }
+  80%, 100% { transform: scale(1.45); opacity: 0; }
+}
