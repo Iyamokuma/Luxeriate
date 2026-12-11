@@ -75,21 +75,14 @@ export const FOOD = {
   riceStew: { src: riceStew, alt: "White rice with vegetable stew", label: "Rice & stew" },
 } satisfies Record<string, FoodPhoto>;
 
-/**
- * The homepage's sliding strip: Luxuriate's own photos (real distribution-day
- * shots and the business's studio pictures) with a few market staples between.
- * Eleven frames, so one pass is wider than a 2560px screen.
- */
+/** The homepage's sliding strip: Luxuriate's own photos, plus rice. */
 export const PANTRY: FoodPhoto[] = [
   FOOD.luxRiceProvisions,
   FOOD.luxBox,
-  FOOD.tubers,
-  FOOD.luxYams,
   { ...FOOD.luxDistribution, position: "50% 38%" },
-  FOOD.peppers,
-  FOOD.luxProvisions,
+  FOOD.luxYams,
   { ...FOOD.luxOilRows, position: "35% 70%" },
-  FOOD.plantain,
-  FOOD.luxPalmOil,
+  FOOD.luxProvisions,
   FOOD.rice,
+  FOOD.luxPalmOil,
 ];

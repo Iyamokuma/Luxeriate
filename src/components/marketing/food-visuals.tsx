@@ -149,37 +149,47 @@ function SavingsTracker({ monthlyKobo, months, firstMonth, className }: { monthl
 }
 
 /**
- * An endless, slow strip of photos. The list is wider than the widest
- * screen, so two copies side by side loop without a gap.
+ * An endless, slow strip of photos. Each half must be wider than the widest
+ * screen (2560px, about nine frames) for the loop to show no gap, so a short
+ * list is repeated inside each half.
  */
 export function PantryStrip() {
+  const tiles = PANTRY.length >= 9 ? PANTRY : [...PANTRY, ...PANTRY];
   const set = (hidden?: boolean) => (
     <ul aria-hidden={hidden || undefined} className="flex shrink-0 gap-4 pr-4">
-      {PANTRY.map((p, i) => (
-        <li
-          key={`${p.label}-${i}`}
-          className="group relative size-60 shrink-0 overflow-hidden rounded-[1.75rem] sm:size-72"
-          style={p.bg ? { backgroundColor: p.bg } : undefined}
-        >
-          <Image
-            src={p.src}
-            alt={hidden ? "" : p.alt}
-            fill
-            sizes="18rem"
-            placeholder="blur"
-            className="object-cover transition-transform duration-700 group-hover:scale-105"
-            style={p.position ? { objectPosition: p.position } : undefined}
-          />
-          <span className="absolute bottom-3 left-3 rounded-full bg-white/85 px-3 py-1 text-[0.75rem] font-semibold text-ink-900 shadow-[0_4px_14px_-6px_rgb(0_0_0/0.35)] backdrop-blur">
-            {p.label}
-          </span>
-        </li>
-      ))}
+      {tiles.map((p, i) => {
+        const repeat = hidden || i >= PANTRY.length;
+        return (
+          <li
+            key={`${p.label}-${i}`}
+            aria-hidden={(!hidden && repeat) || undefined}
+            className="group relative size-60 shrink-0 overflow-hidden rounded-[1.75rem] sm:size-72"
+            style={p.bg ? { backgroundColor: p.bg } : undefined}
+          >
+            <Image
+              src={p.src}
+              alt={repeat ? "" : p.alt}
+              fill
+              sizes="18rem"
+              placeholder="blur"
+              className="object-cover transition-transform duration-700 group-hover:scale-105"
+              style={p.position ? { objectPosition: p.position } : undefined}
+            />
+            <span className="absolute bottom-3 left-3 rounded-full bg-white/85 px-3 py-1 text-[0.75rem] font-semibold text-ink-900 shadow-[0_4px_14px_-6px_rgb(0_0_0/0.35)] backdrop-blur">
+              {p.label}
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
   return (
     <div className="overflow-hidden [mask-image:linear-gradient(90deg,transparent,black_5%,black_95%,transparent)]">
-      <div className="flex w-max animate-marquee hover:[animation-play-state:paused] motion-reduce:animate-none">
+      {/* the same steady pace whatever the number of frames */}
+      <div
+        className="flex w-max animate-marquee hover:[animation-play-state:paused] motion-reduce:animate-none"
+        style={{ animationDuration: `${tiles.length * 8.75}s` }}
+      >
         {set()}
         {set(true)}
       </div>
