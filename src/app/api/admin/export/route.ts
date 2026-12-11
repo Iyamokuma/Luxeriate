@@ -84,7 +84,7 @@ export async function GET(request: NextRequest) {
       if (q) qb = qb.or(`full_name.ilike.%${q}%,phone.ilike.%${q}%,customer_code.ilike.%${q}%,email.ilike.%${q}%`);
       if (status === "late") qb = qb.eq("status", "active").gt("late_count", 0);
       else if (status && status !== "nopackage") qb = qb.eq("status", status);
-      else qb = qb.neq("status", "cancelled");
+      else qb = qb.not("status", "in", "(cancelled,pending_payment)");
       if (sp.get("package")) qb = qb.eq("package_id", sp.get("package")!);
       if (sp.get("point")) qb = qb.eq("collection_point_id", sp.get("point")!);
       return qb.order("created_at").range(from, to);

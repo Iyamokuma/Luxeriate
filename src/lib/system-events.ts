@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-export type SystemEventSource = "cron.reminders" | "paystack.webhook";
+export type SystemEventSource = "cron.reminders" | "cron.payments" | "paystack.webhook";
 
 /**
  * Records a background run (the reminder job, a Paystack webhook) so the
