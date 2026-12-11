@@ -3,8 +3,9 @@
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { FlaskConical, Lock, ShieldCheck } from "lucide-react";
+import { FlaskConical, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RequestSignal } from "@/components/ui/request-loader";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { naira } from "@/lib/format";
 
@@ -144,20 +145,7 @@ export function useCheckout(opts: { onCancelHref?: string } = {}) {
         </DialogContent>
       </Dialog>
 
-      {verifying && !test && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-paper/80 backdrop-blur-sm animate-fade-in">
-          <div className="card flex flex-col items-center gap-4 px-10 py-9 text-center shadow-float">
-            <span className="relative flex size-14 items-center justify-center rounded-full bg-forest-50 text-forest-700">
-              <span className="absolute inset-0 animate-ping rounded-full bg-forest-200/60" />
-              <ShieldCheck className="relative size-6" />
-            </span>
-            <div>
-              <p className="font-display text-lg font-semibold text-ink-900">Confirming with Paystack…</p>
-              <p className="mt-1 text-sm text-ink-500">Please don&apos;t close this page.</p>
-            </div>
-          </div>
-        </div>
-      )}
+      {verifying && <RequestSignal label="Confirming your payment with Paystack…" hint="Please don't close this page." />}
     </>
   );
 

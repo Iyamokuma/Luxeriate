@@ -147,9 +147,12 @@ export default async function HomePage() {
                 year={year ?? new Date().getFullYear() + 1}
                 monthlyKobo={featured?.monthly_amount_kobo ?? 2_250_000}
                 readyMonth={featured ? addMonths(featured.start_month, featured.duration_months - 1) : undefined}
+                months={boxMonths}
+                firstMonth={featured ? monthName(featured.start_month, "long") : "January"}
               />
               <p className="sr-only">
-                Luxuriate Mart&apos;s distribution day, a packed box and rows of palm oil, with a Luxuriate savings card showing a customer&apos;s account number.
+                Luxuriate Mart&apos;s distribution day, a bag of rice with provisions and rows of palm oil, beside a Luxuriate savings card and
+                a tracker showing the first month&apos;s payment saved.
               </p>
             </div>
           </div>

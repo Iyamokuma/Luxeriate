@@ -79,7 +79,7 @@ export function StaffLoginForm() {
       >
         <PasswordInput id="password" name="password" autoComplete="current-password" required placeholder="Your password" />
       </Field>
-      <Button type="submit" size="lg" block loading={pending}>
+      <Button type="submit" size="lg" block loading={pending} loadingLabel="Signing you in…">
         Sign in to the back office <ArrowRight />
       </Button>
     </form>
@@ -113,7 +113,7 @@ export function LoginForm() {
       >
         <PasswordInput id="password" name="password" autoComplete="current-password" required placeholder="Your password" />
       </Field>
-      <Button type="submit" size="lg" block loading={pending}>
+      <Button type="submit" size="lg" block loading={pending} loadingLabel="Signing you in…">
         Log in <ArrowRight />
       </Button>
     </form>
@@ -176,7 +176,7 @@ export function ForgotPanel() {
                 placeholder={team ? "you@luxuriate-mart.org" : "you@example.com"}
               />
             </Field>
-            <Button type="submit" size="lg" block loading={pending}>
+            <Button type="submit" size="lg" block loading={pending} loadingLabel="Sending your reset link…">
               Send reset link
             </Button>
           </form>
@@ -200,7 +200,7 @@ export function ResetForm() {
       <Field label="Confirm new password" htmlFor="confirm">
         <PasswordInput id="confirm" name="confirm" autoComplete="new-password" required minLength={8} />
       </Field>
-      <Button type="submit" size="lg" block loading={pending}>
+      <Button type="submit" size="lg" block loading={pending} loadingLabel="Saving your new password…">
         Save password
       </Button>
     </form>

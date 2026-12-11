@@ -138,7 +138,7 @@ export function ContactForm() {
 
       <div className="flex flex-col-reverse items-stretch gap-3 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-[0.8125rem] text-ink-400">We only use your details to reply to you.</p>
-        <Button type="submit" variant="ink" size="lg" loading={pending} className="h-12 rounded-xl px-6">
+        <Button type="submit" variant="ink" size="lg" loading={pending} loadingLabel="Sending your message…" className="h-12 rounded-xl px-6">
           Send message <Send />
         </Button>
       </div>

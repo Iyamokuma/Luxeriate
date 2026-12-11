@@ -44,77 +44,131 @@ export function Photo({
   );
 }
 
-/** Homepage hero: Luxuriate's own photos arranged around the savings card. */
-export function HeroCollage({ packageName, year, monthlyKobo, readyMonth }: { packageName: string; year: number; monthlyKobo: number; readyMonth?: string }) {
+/**
+ * Homepage hero: three of Luxuriate's real photos in a bento, with the savings
+ * card in its own cell and a year tracker beside it. Nothing overlaps, so no
+ * photo or card is ever covered, on a phone or a desktop.
+ */
+export function HeroCollage({
+  packageName,
+  year,
+  monthlyKobo,
+  readyMonth,
+  months,
+  firstMonth,
+}: {
+  packageName: string;
+  year: number;
+  monthlyKobo: number;
+  readyMonth?: string;
+  /** Short names of the contribution months, e.g. ["Jan", …, "Dec"]. */
+  months: string[];
+  /** The first month in full, e.g. "January". */
+  firstMonth: string;
+}) {
   return (
-    <div className="relative mx-auto aspect-[1/1.02] w-full max-w-[38rem] lg:mx-0 lg:aspect-auto lg:h-full lg:max-w-none">
-      <div className="absolute inset-0 lg:inset-y-[7%] lg:left-[6%] lg:right-[-4%]">
+    <div className="mx-auto w-full max-w-[38rem] lg:mx-0 lg:flex lg:h-full lg:max-w-none lg:items-center lg:py-12 lg:pl-[6%] lg:pr-0">
+      <div className="grid w-full grid-cols-[1.08fr_1fr] grid-rows-[8.75rem_8.75rem_auto_auto] gap-3 sm:grid-rows-[11.5rem_11.5rem_auto] sm:gap-4 lg:grid-rows-[12.25rem_12.25rem_auto]">
         <Photo
           photo={FOOD.luxDistribution}
           caption="Distribution day"
           priority
-          position="50% 35%"
+          position="50% 36%"
           sizes="(min-width: 1024px) 20rem, 50vw"
-          className="absolute left-0 top-[4%] h-[60%] w-[47%] animate-fade-up shadow-[0_40px_80px_-40px_rgb(60_30_10/0.55)]"
+          className="row-span-2 animate-fade-up shadow-[0_40px_80px_-40px_rgb(60_30_10/0.55)]"
         />
         <Photo
-          photo={FOOD.luxBox}
-          caption="The full box"
+          photo={FOOD.luxRiceProvisions}
+          caption="Rice & provisions"
           priority
-          position="50% 45%"
-          sizes="(min-width: 1024px) 20rem, 50vw"
-          className="absolute right-0 top-0 h-[38%] w-[49%] animate-fade-up [animation-delay:90ms]"
+          position="50% 42%"
+          sizes="(min-width: 1024px) 18rem, 45vw"
+          className="animate-fade-up [animation-delay:90ms]"
         />
         <Photo
           photo={FOOD.luxOilRows}
           caption="Palm oil"
-          captionTop
-          position="30% 78%"
-          sizes="(min-width: 1024px) 20rem, 50vw"
-          className="absolute right-[3%] top-[42%] h-[44%] w-[44%] animate-fade-up [animation-delay:180ms]"
+          position="30% 72%"
+          sizes="(min-width: 1024px) 18rem, 45vw"
+          className="animate-fade-up [animation-delay:180ms]"
         />
-        {/* the card, as if just handed over */}
-        <div className="absolute bottom-[4%] left-[-1%] w-[88%] max-w-[23rem] -rotate-[4deg] animate-rise [animation-delay:300ms] sm:bottom-[6%] sm:left-[2%] sm:w-[60%] sm:-rotate-[5deg]">
-          <AccountCard packageName={packageName} year={year} holder="Adaeze Okafor" code={`LUX-${year}-000184`} readyMonth={readyMonth} compact className="sm:hidden" />
-          <AccountCard packageName={packageName} year={year} holder="Adaeze Okafor" code={`LUX-${year}-000184`} readyMonth={readyMonth} className="hidden sm:block" />
-        </div>
 
-        <div className="absolute bottom-[1%] right-[2%] hidden animate-fade-up items-center sm:flex gap-2.5 rounded-2xl bg-white/95 py-2.5 pl-2.5 pr-4 shadow-[0_24px_48px_-24px_rgb(30_20_10/0.5)] ring-1 ring-ink-900/[0.06] backdrop-blur [animation-delay:420ms]">
-          <span className="flex size-8 items-center justify-center rounded-xl bg-forest-700 text-cream">
-            <Check className="size-4" strokeWidth={3} />
-          </span>
-          <span className="leading-tight">
-            <span className="block text-[0.6875rem] text-ink-500">January saved</span>
-            <span className="tnum block text-[0.9375rem] font-bold tracking-[-0.02em] text-ink-950">{naira(monthlyKobo)}</span>
-          </span>
+        {/* the card, in a cell of its own */}
+        <div className="col-span-2 animate-rise [animation-delay:300ms] sm:col-span-1">
+          <div className="transition-transform duration-500 ease-[var(--ease-out-soft)] hover:-translate-y-1 hover:-rotate-[1.5deg] [&_.animate-sheen]:[animation-delay:900ms]">
+            <AccountCard packageName={packageName} year={year} holder="Adaeze Okafor" code={`LUX-${year}-000184`} readyMonth={readyMonth} sheen={0} compact className="lg:hidden" />
+            <AccountCard packageName={packageName} year={year} holder="Adaeze Okafor" code={`LUX-${year}-000184`} readyMonth={readyMonth} sheen={0} className="hidden lg:block" />
+          </div>
         </div>
+        <SavingsTracker monthlyKobo={monthlyKobo} months={months} firstMonth={firstMonth} className="col-span-2 animate-fade-up [animation-delay:420ms] sm:col-span-1" />
+      </div>
+    </div>
+  );
+}
+
+/** The year at a glance: the first month paid, the rest still to come. */
+function SavingsTracker({ monthlyKobo, months, firstMonth, className }: { monthlyKobo: number; months: string[]; firstMonth: string; className?: string }) {
+  const total = months.length;
+  return (
+    <div
+      className={cn(
+        "flex flex-col justify-between gap-4 rounded-[1.75rem] bg-white p-4 shadow-[0_24px_48px_-28px_rgb(30_20_10/0.45)] ring-1 ring-ink-900/[0.06] sm:p-5",
+        className,
+      )}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="font-mono text-[0.625rem] font-medium uppercase tracking-[0.16em] text-ink-400">{firstMonth} saved</p>
+          <p className="tnum mt-1 text-[1.375rem] font-bold leading-none tracking-[-0.03em] text-ink-950 sm:text-[1.625rem]">{naira(monthlyKobo)}</p>
+          <p className="mt-2 text-[0.75rem] leading-snug text-ink-500">Paid with Paystack · receipt emailed</p>
+        </div>
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-forest-700 text-cream">
+          <Check className="size-4" strokeWidth={3} />
+        </span>
+      </div>
+      <div>
+        <ol aria-label={`1 of ${total} monthly payments made`} className="grid gap-1" style={{ gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))` }}>
+          {months.map((m, i) => (
+            <li
+              key={`${m}-${i}`}
+              title={m}
+              className={cn(
+                "h-2 rounded-full",
+                i === 0 ? "bg-forest-600" : i === 1 ? "animate-pulse bg-honey-300 motion-reduce:animate-none" : "bg-ink-900/[0.08]",
+              )}
+            />
+          ))}
+        </ol>
+        <p className="mt-2 flex justify-between gap-2 text-[0.6875rem] text-ink-500">
+          <span>1 of {total} paid</span>
+          <span>Box ready {months[total - 1]}</span>
+        </p>
       </div>
     </div>
   );
 }
 
 /**
- * An endless, slow strip of Luxuriate's own photos. The set repeats inside
- * each half so the loop never shows a gap on wide screens.
+ * An endless, slow strip of real photos. The list is wider than the widest
+ * screen, so two copies side by side loop without a gap.
  */
 export function PantryStrip() {
-  const tiles = [...PANTRY, ...PANTRY];
   const set = (hidden?: boolean) => (
     <ul aria-hidden={hidden || undefined} className="flex shrink-0 gap-4 pr-4">
-      {tiles.map((p, i) => (
+      {PANTRY.map((p, i) => (
         <li
           key={`${p.label}-${i}`}
-          aria-hidden={hidden || i >= PANTRY.length || undefined}
           className="group relative size-60 shrink-0 overflow-hidden rounded-[1.75rem] sm:size-72"
           style={p.bg ? { backgroundColor: p.bg } : undefined}
         >
           <Image
             src={p.src}
-            alt={hidden || i >= PANTRY.length ? "" : p.alt}
+            alt={hidden ? "" : p.alt}
             fill
             sizes="18rem"
             placeholder="blur"
             className="object-cover transition-transform duration-700 group-hover:scale-105"
+            style={p.position ? { objectPosition: p.position } : undefined}
           />
           <span className="absolute bottom-3 left-3 rounded-full bg-white/85 px-3 py-1 text-[0.75rem] font-semibold text-ink-900 shadow-[0_4px_14px_-6px_rgb(0_0_0/0.35)] backdrop-blur">
             {p.label}

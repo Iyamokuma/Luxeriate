@@ -119,7 +119,7 @@ export function PayButton({
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={pay} loading={pending}>
+            <Button onClick={pay} loading={pending} loadingLabel="Opening secure checkout…">
               <Lock /> Pay {naira(total)}
             </Button>
           </DialogFooter>

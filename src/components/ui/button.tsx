@@ -1,6 +1,7 @@
 import { Slot } from "radix-ui";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
+import { RequestSignal } from "./request-loader";
 import { Spinner } from "./spinner";
 
 export const buttonVariants = cva(
@@ -39,9 +40,15 @@ export const buttonVariants = cva(
 );
 
 type ButtonProps = React.ComponentProps<"button"> &
-  VariantProps<typeof buttonVariants> & { asChild?: boolean; loading?: boolean };
+  VariantProps<typeof buttonVariants> & {
+    asChild?: boolean;
+    /** Waiting on the server: shows the spinner here and the Luxuriate loader over the page. */
+    loading?: boolean;
+    /** What the page-wide loader says while this button is loading. */
+    loadingLabel?: string;
+  };
 
-export function Button({ className, variant, size, pill, block, asChild, loading, children, disabled, ...props }: ButtonProps) {
+export function Button({ className, variant, size, pill, block, asChild, loading, loadingLabel, children, disabled, ...props }: ButtonProps) {
   const Comp = asChild ? Slot.Root : "button";
   return (
     <Comp
@@ -57,6 +64,7 @@ export function Button({ className, variant, size, pill, block, asChild, loading
           {loading && (
             <span className="absolute inset-0 flex items-center justify-center">
               <Spinner />
+              <RequestSignal label={loadingLabel} />
             </span>
           )}
           <span className={cn("inline-flex items-center gap-[inherit]", loading && "invisible")}>{children}</span>

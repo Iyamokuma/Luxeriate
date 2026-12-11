@@ -207,7 +207,7 @@ export function ChangePackageButton({
               <Button variant="ghost" onClick={() => close(false)}>
                 Keep {current.name}
               </Button>
-              <Button onClick={confirm} loading={pending} disabled={!choice || p?.blocked}>
+              <Button onClick={confirm} loading={pending} loadingLabel="Changing your package…" disabled={!choice || p?.blocked}>
                 {choice ? `${isUp ? "Upgrade" : "Move"} to ${choice.name}` : "Choose a package"}
               </Button>
             </DialogFooter>

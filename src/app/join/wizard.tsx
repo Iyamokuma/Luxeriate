@@ -1169,7 +1169,14 @@ export function JoinWizard({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <Button type="submit" size="lg" block loading={submitting} className="h-14 text-base">
+                  <Button
+                    type="submit"
+                    size="lg"
+                    block
+                    loading={submitting}
+                    loadingLabel="Setting up your account…"
+                    className="h-14 text-base"
+                  >
                     <Lock /> Pay {naira(todayKobo)} {pkg ? `and start ${pkg.name}` : "and open my account"}
                   </Button>
                   <div className="flex items-center justify-between gap-3">

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { Toaster } from "sonner";
+import { RequestLoader } from "@/components/ui/request-loader";
 import "./globals.css";
 
 // Self-hosted so builds never depend on reaching Google Fonts.
@@ -75,6 +76,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en-NG" className={`${jakarta.variable} ${jakartaExt.variable} ${plexMono.variable} ${plexMonoExt.variable}`}>
       <body className="min-h-dvh">
         {children}
+        <RequestLoader />
         <Toaster position="top-center" offset={16} gap={10} />
       </body>
     </html>

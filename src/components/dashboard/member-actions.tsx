@@ -38,6 +38,7 @@ export function PayRegistrationButton({
         block={block}
         className={className}
         loading={pending}
+        loadingLabel="Opening secure checkout…"
         onClick={() =>
           start(async () => {
             await checkout(await startRegistrationAction());

@@ -16,9 +16,13 @@ import luxProvisions from "@/assets/food/luxuriate-provisions.jpg";
 import luxYams from "@/assets/food/luxuriate-yams.jpg";
 import luxDistribution from "@/assets/food/luxuriate-distribution.jpg";
 import luxOilRows from "@/assets/food/luxuriate-oil-rows.jpg";
+import luxRiceProvisions from "@/assets/food/luxuriate-rice-provisions.jpg";
 
-/** `bg` is the photo's own backdrop colour, so its frame blends in while it loads and at the edges. */
-export type FoodPhoto = { src: StaticImageData; alt: string; label: string; bg?: string };
+/**
+ * `bg` is the photo's own backdrop colour, so its frame blends in while it
+ * loads and at the edges. `position` is where to crop it in a square frame.
+ */
+export type FoodPhoto = { src: StaticImageData; alt: string; label: string; bg?: string; position?: string };
 
 /**
  * Foodstuff photography used across the website. The `lux*` photos are
@@ -52,6 +56,12 @@ export const FOOD = {
     label: "Palm oil",
     bg: "#b9b2a8",
   },
+  luxRiceProvisions: {
+    src: luxRiceProvisions,
+    alt: "A 25 kg bag of Mango parboiled rice with palm oil, vegetable oil, salt, seasoning and tomato mix in front of a Luxuriate Mart banner",
+    label: "Rice & provisions",
+    bg: "#8e7b54",
+  },
   tubers: { src: tubers, alt: "A pile of freshly harvested tubers", label: "Tubers" },
   rice: { src: rice, alt: "Uncooked long-grain rice", label: "Rice" },
   beans: { src: beans, alt: "Dried beans of different colours", label: "Beans" },
@@ -65,5 +75,19 @@ export const FOOD = {
   riceStew: { src: riceStew, alt: "White rice with vegetable stew", label: "Rice & stew" },
 } satisfies Record<string, FoodPhoto>;
 
-/** Luxuriate's own photos, in the order they appear in the homepage strip. */
-export const PANTRY: FoodPhoto[] = [FOOD.luxBox, FOOD.luxYams, FOOD.luxProvisions, FOOD.luxPalmOil];
+/**
+ * The homepage's sliding strip: real photographs only (Luxuriate's own from
+ * distribution days, then market photos of the staples), never studio renders.
+ * Nine frames so one pass is wider than a 2560px screen.
+ */
+export const PANTRY: FoodPhoto[] = [
+  FOOD.luxRiceProvisions,
+  FOOD.tubers,
+  { ...FOOD.luxDistribution, position: "50% 38%" },
+  FOOD.peppers,
+  { ...FOOD.luxOilRows, position: "35% 70%" },
+  FOOD.beans,
+  FOOD.plantain,
+  FOOD.marketStall,
+  FOOD.rice,
+];
