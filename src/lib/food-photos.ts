@@ -76,18 +76,20 @@ export const FOOD = {
 } satisfies Record<string, FoodPhoto>;
 
 /**
- * The homepage's sliding strip: real photographs only (Luxuriate's own from
- * distribution days, then market photos of the staples), never studio renders.
- * Nine frames so one pass is wider than a 2560px screen.
+ * The homepage's sliding strip: Luxuriate's own photos (real distribution-day
+ * shots and the business's studio pictures) with a few market staples between.
+ * Eleven frames, so one pass is wider than a 2560px screen.
  */
 export const PANTRY: FoodPhoto[] = [
   FOOD.luxRiceProvisions,
+  FOOD.luxBox,
   FOOD.tubers,
+  FOOD.luxYams,
   { ...FOOD.luxDistribution, position: "50% 38%" },
   FOOD.peppers,
+  FOOD.luxProvisions,
   { ...FOOD.luxOilRows, position: "35% 70%" },
-  FOOD.beans,
   FOOD.plantain,
-  FOOD.marketStall,
+  FOOD.luxPalmOil,
   FOOD.rice,
 ];

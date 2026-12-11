@@ -149,7 +149,7 @@ function SavingsTracker({ monthlyKobo, months, firstMonth, className }: { monthl
 }
 
 /**
- * An endless, slow strip of real photos. The list is wider than the widest
+ * An endless, slow strip of photos. The list is wider than the widest
  * screen, so two copies side by side loop without a gap.
  */
 export function PantryStrip() {
