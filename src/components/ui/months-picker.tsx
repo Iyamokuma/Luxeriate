@@ -50,13 +50,3 @@ export function MonthsPicker({
     </div>
   );
 }
-
-/** "January 2027", "Jan & Feb 2027", "Jan – May 2027" for the months a payment covers. */
-export function monthsCovered(months: string[]) {
-  const first = months[0];
-  const last = months[months.length - 1];
-  if (!first || first === last) return first ?? "";
-  const [a, ay] = first.split(" ");
-  const from = ay && last.endsWith(ay) ? a : first;
-  return `${from} ${months.length === 2 ? "&" : "–"} ${last}`;
-}

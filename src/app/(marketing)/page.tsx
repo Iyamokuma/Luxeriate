@@ -492,7 +492,7 @@ export default async function HomePage() {
                 ? [
                     {
                       q: "Can I take more than one package?",
-                      a: "Yes. Join as many different packages as you like, and take more than one of the same package: five Student packages, for example. Your monthly payment, your food and any savings return are multiplied to match. You pay the registration fee only once.",
+                      a: "Yes. Choose as many different packages as you like, and as many of each as you need, all in one payment. Each package keeps its own monthly schedule and receipt, and you can add another from your account at any time. You pay the registration fee only once.",
                     },
                   ]
                 : []),

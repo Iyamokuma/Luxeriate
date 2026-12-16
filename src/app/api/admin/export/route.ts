@@ -83,6 +83,7 @@ export async function GET(request: NextRequest) {
       let qb = db.from("enrollment_overview").select("*").eq("cycle_year", year);
       if (q) qb = qb.or(`full_name.ilike.%${q}%,phone.ilike.%${q}%,customer_code.ilike.%${q}%,email.ilike.%${q}%`);
       if (status === "late") qb = qb.eq("status", "active").gt("late_count", 0);
+      else if (status === "cancelled") qb = qb.eq("status", status).not("activated_at", "is", null);
       else if (status && status !== "nopackage") qb = qb.eq("status", status);
       else qb = qb.not("status", "in", "(cancelled,pending_payment)");
       if (sp.get("package")) qb = qb.eq("package_id", sp.get("package")!);

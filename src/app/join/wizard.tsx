@@ -24,14 +24,14 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Input, NativeSelect } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { PasswordInput } from "@/app/(auth)/auth-form";
-import { MonthsPicker, monthsCovered } from "@/components/ui/months-picker";
+import { MonthsPicker } from "@/components/ui/months-picker";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { AccountCard } from "@/components/onboarding/account-card";
 import { useCheckout } from "@/components/payments/checkout";
 import { STATES, lgasFor } from "@/lib/data/nigeria";
-import { contributionPeriod, firstName, formatMonth, naira, placeText, plural } from "@/lib/format";
+import { contributionPeriod, firstName, formatMonth, monthsCovered, naira, placeText, plural } from "@/lib/format";
 import { buildSchedule, prettyPhone, samePhone, suggestEmail } from "@/lib/onboarding";
-import { planLabel } from "@/lib/plan";
+import { basketLines, basketMonthly, basketTotal, cardName, lineMonthly, lineName, listNames, longestLine, shortNames, type BasketItem } from "@/lib/basket";
 import { decemberRule, dueDayText, hasDecemberWithNovember, monthsDueBy, novemberDueDay } from "@/lib/schedule";
 import { accountSchema, detailsSchema, fieldErrors } from "@/lib/validation";
 import { cn } from "@/lib/utils";
@@ -124,13 +124,13 @@ export function JoinWizard(props: WizardProps) {
 
 /**
  * "Join us": opening an account. Registration is always part of it; a package
- * is an add-on chosen on the fourth step. With a package, the registration fee
+ * is an add-on chosen on the fourth step. With packages, the registration fee
  * and the first month(s) are paid together. With "register only", just the fee;
- * the package is chosen later from the dashboard. Someone already registered
- * pays no fee and only picks their package, which can be one they already have.
+ * packages are chosen later from the dashboard. Someone already registered pays
+ * no fee and only picks packages, which can be ones they already have.
  *
- * A plan can hold several of its package, and today's payment can cover the
- * first month, any number of months, or the whole year.
+ * They can take several different packages, and several of each. One payment
+ * covers the first month of everything, any number of months, or the whole year.
  */
 function Wizard({
   packages,
@@ -151,13 +151,10 @@ function Wizard({
   const draftKey = "lux:join";
   const fee = registrationFeeKobo;
   const registered = fee === 0;
-  // a package id, null for "register only", undefined until they choose
   const noPackages = packages.length === 0;
-  const [choice, setChoice] = useState<string | null | undefined>(
-    initialPackageId && packages.some((p) => p.id === initialPackageId) ? initialPackageId : noPackages && allowRegisterOnly ? null : undefined,
-  );
-  const pkg = (choice && packages.find((p) => p.id === choice)) || null;
   const initialPkg = packages.find((p) => p.id === initialPackageId) ?? null;
+  // the packages they are joining, in the order they picked them
+  const [items, setItems] = useState<BasketItem[]>(initialPkg ? [{ packageId: initialPkg.id, quantity: 1 }] : []);
   // The package step opens with a question: join a package now, or not yet.
   // "yes" shows the cards; "no" registers only. Asked only when a package is
   // optional (someone not yet registered, on a database that supports it).
@@ -166,17 +163,20 @@ function Wizard({
   );
   const [askDismissed, setAskDismissed] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
-  const [quantity, setQuantity] = useState(1);
-  // everything below is for the whole plan: the package's price × how many
-  const planName = pkg ? planLabel(pkg.name, quantity) : "";
-  const monthlyKobo = pkg ? Number(pkg.monthly_amount_kobo) * quantity : 0;
-  const alreadyHas = pkg ? (owned[pkg.id] ?? []) : [];
+  const lines = basketLines(items, packages);
+  // the package that runs longest: the calendar and the months are shown by it
+  const main = longestLine(lines)?.pkg ?? null;
+  const length = main?.duration_months ?? 0;
+  const names = lines.map(lineName);
+  const planName = shortNames(names);
+  const monthlyKobo = basketMonthly(lines);
+  const returnKobo = lines.reduce((t, l) => t + Number(l.pkg.savings_return_kobo) * l.quantity, 0);
   const smallestMonthly = packages.reduce((m, p) => Math.min(m, Number(p.monthly_amount_kobo)), Number.POSITIVE_INFINITY);
   // Joining after the cycle started: the months already due can be paid now.
   // (in November that includes December, which is paid with it)
-  const dueNowMonths = pkg ? monthsDueBy(pkg.start_month, pkg.duration_months, pkg.due_day, today) : 0;
-  const decemberWithNovember = pkg ? hasDecemberWithNovember(pkg.start_month, pkg.duration_months) : false;
-  const chapterLabels = CHAPTERS.map((c, i) => (i === 3 ? (registered ? "Package" : "Add a package") : c.label));
+  const dueNowMonths = main ? monthsDueBy(main.start_month, length, main.due_day, today) : 0;
+  const decemberWithNovember = main ? hasDecemberWithNovember(main.start_month, length) : false;
+  const chapterLabels = CHAPTERS.map((c, i) => (i === 3 ? (registered ? "Packages" : "Add a package") : c.label));
   const [values, setValues] = useState<Values>(() => ({
     full_name: account?.full_name ?? "",
     email: account?.email ?? "",
@@ -212,7 +212,7 @@ function Wizard({
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [acceptTerms, setAcceptTerms] = useState(false);
-  const [months, setMonths] = useState(1);
+  const [monthsWanted, setMonths] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const [exists, setExists] = useState(false);
   const [refFromLink, setRefFromLink] = useState(false);
@@ -238,17 +238,16 @@ function Wizard({
   const delivering = point?.kind === "delivery";
   // "Collect at Port Harcourt", or "Delivery to Lagos", on the card and the review
   const placeLabel = point ? placeText({ name: point.name, kind: point.kind, deliveryState: values.delivery_state }) : null;
-  const todayKobo = fee + monthlyKobo * months;
-  const remaining = pkg ? pkg.duration_months - months : 0;
-  const schedule = useMemo(
-    () => (pkg ? buildSchedule(pkg.start_month, pkg.duration_months, pkg.due_day, months, dueNowMonths) : []),
-    [pkg, months, dueNowMonths],
-  );
-  const lastMonth = schedule[schedule.length - 1]?.month ?? pkg?.start_month;
+  const months = Math.min(monthsWanted, Math.max(1, length));
+  const todayKobo = fee + basketTotal(lines, months);
+  const remaining = length - months;
+  const schedule = main ? buildSchedule(main.start_month, length, main.due_day, months, dueNowMonths) : [];
+  const lastMonth = schedule[schedule.length - 1]?.month ?? main?.start_month;
   const monthNames = schedule.map((m) => formatMonth(m.month, "short"));
   // how many months the next payment covers: one, or November and December together
   const dueTogether = schedule.slice(months).filter((m) => m.due === schedule[months]?.due).length;
-  const cardName = planName || "Membership";
+  const nextKobo = basketTotal(lines, months + dueTogether) - basketTotal(lines, months);
+  const onCard = cardName(names) || "Membership";
   const whatsappValue = sameWhatsapp ? values.phone : values.whatsapp;
 
   // Bring back an unfinished sign-up (details only; never passwords).
@@ -257,17 +256,21 @@ function Wizard({
     try {
       const raw = sessionStorage.getItem(draftKey);
       if (!raw) return;
-      const draft = JSON.parse(raw) as { v?: number; values?: Partial<Values>; step?: number; reached?: number; choice?: string | null; quantity?: number } & Partial<Values>;
-      const saved = draft.v === 2 || draft.v === 3 ? draft.values ?? {} : draft;
+      const draft = JSON.parse(raw) as { v?: number; values?: Partial<Values>; step?: number; reached?: number; items?: BasketItem[]; answer?: "yes" | "no" | null } & Partial<Values>;
+      const saved = draft.v && draft.v >= 2 ? draft.values ?? {} : draft;
       /* eslint-disable react-hooks/set-state-in-effect */
       setValues((v) => ({ ...v, ...saved }));
-      // the package they had picked, unless they arrived from a package's page
-      if (draft.v === 3 && !initialPackageId && (draft.choice === null ? allowRegisterOnly : packages.some((p) => p.id === draft.choice))) {
-        setChoice(draft.choice);
-        setAnswer(draft.choice === null ? "no" : "yes");
-        if (draft.choice && Number.isInteger(draft.quantity)) setQuantity(Math.max(1, Math.min(maxQuantity, draft.quantity!)));
+      // the packages they had picked, unless they arrived from a package's page
+      if (draft.v === 4 && !initialPackageId) {
+        const kept = (draft.items ?? [])
+          .filter((i) => packages.some((p) => p.id === i.packageId) && Number.isInteger(i.quantity))
+          .map((i) => ({ packageId: i.packageId, quantity: Math.max(1, Math.min(maxQuantity, i.quantity)) }));
+        if (draft.answer === "no" ? allowRegisterOnly : kept.length) {
+          setItems(draft.answer === "no" ? [] : kept);
+          setAnswer(draft.answer === "no" ? "no" : "yes");
+        }
       }
-      if ((draft.v === 2 || draft.v === 3) && draft.step && draft.step > 0) {
+      if (draft.v && draft.v >= 2 && draft.step && draft.step > 0) {
         const s = Math.min(draft.step, 3);
         setStep(s);
         setReached(Math.max(s, Math.min(draft.reached ?? s, 3)));
@@ -284,28 +287,26 @@ function Wizard({
   useEffect(() => {
     if (account) return;
     try {
-      sessionStorage.setItem(draftKey, JSON.stringify({ v: 3, values, step, reached, choice, quantity }));
+      sessionStorage.setItem(draftKey, JSON.stringify({ v: 4, values, step, reached, items, answer }));
     } catch {}
-  }, [values, step, reached, choice, quantity, account, draftKey]);
+  }, [values, step, reached, items, answer, account, draftKey]);
 
-  const choose = (next: string | null) => {
-    setChoice(next);
-    if (next !== choice) {
-      setMonths(1);
-      setQuantity(1);
-    }
+  // tap a card to take it, tap again to put it back
+  const toggle = (id: string) => {
+    setItems((list) => (list.some((i) => i.packageId === id) ? list.filter((i) => i.packageId !== id) : [...list, { packageId: id, quantity: 1 }]));
     setErrors((er) => ({ ...er, package: "" }));
   };
+  const setQuantity = (id: string, quantity: number) => setItems((list) => list.map((i) => (i.packageId === id ? { ...i, quantity } : i)));
 
   // "Join a package": straight to the cards
   const wantPackage = () => {
     setAnswer("yes");
-    if (choice === null) setChoice(undefined);
     setAskDismissed(true);
   };
   // "Not yet": register only, straight to the last step
   const skipPackage = () => {
-    choose(null);
+    setItems([]);
+    setErrors({});
     setAnswer("no");
     setAskDismissed(true);
     goTo(4);
@@ -377,14 +378,13 @@ function Wizard({
 
   const validate = (s: number) => {
     if (s === 3) {
-      const missing = choice === undefined || (choice === null && !allowRegisterOnly);
-      if (!missing) return true;
+      if (lines.length || (answer === "no" && allowRegisterOnly)) return true;
       // they haven't answered yet: ask again
       if (allowRegisterOnly && answer === null) {
         setAskDismissed(false);
         return false;
       }
-      setErrors({ package: "Choose a package to continue." });
+      setErrors({ package: "Choose at least one package to continue." });
       document.getElementById("package")?.focus();
       return false;
     }
@@ -438,8 +438,14 @@ function Wizard({
     try {
       const details = { ...values, whatsapp: whatsappValue };
       const newAccount = account ? undefined : { password, confirm_password: confirm };
-      const res = pkg
-        ? await registerAndPay({ packageId: pkg.id, details, account: newAccount, acceptTerms, months, quantity })
+      const res = lines.length
+        ? await registerAndPay({
+            packages: lines.map((l) => ({ packageId: l.pkg.id, quantity: l.quantity })),
+            details,
+            account: newAccount,
+            acceptTerms,
+            months,
+          })
         : await registerMember({ details, account: newAccount, acceptTerms });
       if (!res.ok) {
         setExists(Boolean(res.exists));
@@ -482,13 +488,13 @@ function Wizard({
     },
     registered
       ? {
-          title: Object.keys(owned).length ? "Add another package." : "Choose your package.",
-          sub: "You're already registered, so there's no registration fee. Compare the packages, then choose the one you want.",
+          title: Object.keys(owned).length ? "Add another package." : "Choose your packages.",
+          sub: "You're already registered, so there's no registration fee. Tap one package, or as many as you like. One payment covers them all.",
         }
       : !allowRegisterOnly || answer === "yes"
         ? {
-            title: "Choose your package.",
-            sub: `Compare the packages, then choose the one that suits your home. Your ${naira(fee)} registration is paid together with the first month, or as many months as you like.`,
+            title: "Choose your packages.",
+            sub: `Tap one package, or as many as you like. One payment covers them all, with your one-time ${naira(fee)} registration.`,
           }
         : answer === "no"
           ? {
@@ -523,15 +529,21 @@ function Wizard({
             </span>
           </div>
         )}
-        {pkg ? (
-          <Line
-            label={`${planName} · ${months === 1 ? formatMonth(pkg.start_month) : months === pkg.duration_months ? "whole year" : `${months} months`}`}
-            value={naira(monthlyKobo * months)}
-          />
+        {main ? (
+          lines.map((l) => {
+            const paying = Math.min(months, l.pkg.duration_months);
+            return (
+              <Line
+                key={l.pkg.id}
+                label={`${lineName(l)} · ${paying === 1 ? formatMonth(l.pkg.start_month) : paying === l.pkg.duration_months ? "whole year" : `${paying} months`}`}
+                value={naira(lineMonthly(l) * paying)}
+              />
+            );
+          })
         ) : (
           <div className="flex items-center justify-between gap-4">
             <span className="text-ink-500">Package</span>
-            <span className="text-ink-400">{choice === null ? "Choose later" : "Not chosen yet"}</span>
+            <span className="text-ink-400">{answer === "no" ? "Choose later" : "Not chosen yet"}</span>
           </div>
         )}
         <div className="h-px bg-line" />
@@ -539,25 +551,25 @@ function Wizard({
           <span className="font-semibold text-ink-900">Pay today</span>
           <span className="tnum text-2xl font-semibold tracking-[-0.03em] text-ink-900">{naira(todayKobo)}</span>
         </div>
-        {pkg ? (
+        {main ? (
           remaining <= 0 ? (
-            <p className="text-[0.8125rem] text-ink-500">All {pkg.duration_months} months paid at once. Nothing more to pay this year.</p>
+            <p className="text-[0.8125rem] text-ink-500">All {length} months paid at once. Nothing more to pay this year.</p>
           ) : lastMonth && (
             <p className="tnum text-[0.8125rem] text-ink-500">
               {dueTogether === remaining ? (
-                <>Then one last payment of {naira(monthlyKobo * remaining)} by {schedule[months]?.due}.</>
+                <>Then one last payment of {naira(nextKobo)} by {schedule[months]?.due}.</>
               ) : (
-                <>Then {naira(monthlyKobo)} by {dueDayText(pkg.due_day)}</>
+                <>Then {naira(basketTotal(lines, months + 1) - basketTotal(lines, months))} by {dueDayText(main.due_day)}</>
               )}
-              {dueTogether === remaining ? null : decemberWithNovember ? <>, with November and December paid together by {novemberDueDay(pkg.due_day)} November.</> : <> until {formatMonth(lastMonth)}.</>}
+              {dueTogether === remaining ? null : decemberWithNovember ? <>, with November and December paid together by {novemberDueDay(main.due_day)} November.</> : <> until {formatMonth(lastMonth)}.</>}
             </p>
           )
-        ) : choice === null ? (
+        ) : answer === "no" ? (
           <p className="text-[0.8125rem] text-ink-500">Add a package from your dashboard whenever you&apos;re ready. No second registration fee.</p>
         ) : null}
-        {pkg && pkg.savings_return_kobo > 0 && (
+        {returnKobo > 0 && (
           <p className="flex items-center gap-2 rounded-xl bg-accent-50 px-3 py-2 text-[0.8125rem] font-medium text-accent-700">
-            <Gift className="size-4 shrink-0" /> Plus {naira(pkg.savings_return_kobo * quantity)} back after your final month
+            <Gift className="size-4 shrink-0" /> Plus {naira(returnKobo)} back after your final month
           </p>
         )}
       </div>
@@ -641,8 +653,8 @@ function Wizard({
           <div className="mt-5 space-y-3 lg:hidden">
             <div className="mx-auto max-w-[21rem]">
               <AccountCard
-                packageName={cardName}
-                year={pkg?.cycle_year ?? cycleYear}
+                packageName={onCard}
+                year={main?.cycle_year ?? cycleYear}
                 holder={values.full_name}
                 readyMonth={lastMonth}
                 place={placeLabel}
@@ -658,7 +670,7 @@ function Wizard({
             >
               <span className="min-w-0 truncate text-sm text-ink-600">
                 Pay today <span className="tnum font-semibold text-ink-900">{naira(todayKobo)}</span>
-                {pkg ? ` · ${planName}` : choice === null ? " · registration only" : ""}
+                {main ? ` · ${planName}` : answer === "no" ? " · registration only" : ""}
               </span>
               <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-forest-700">
                 Your order <ChevronDown className={cn("size-3.5 transition-transform", summaryOpen && "rotate-180")} />
@@ -1034,31 +1046,61 @@ function Wizard({
                 {step === 3 && answer === "yes" && (
                   <PackagePicker
                     packages={packages}
-                    value={choice}
-                    onChange={choose}
+                    value={items.map((i) => i.packageId)}
+                    onToggle={toggle}
                     feeKobo={fee}
                     error={errors.package}
                     onGuide={guide.show}
                     onSkip={allowRegisterOnly ? skipPackage : undefined}
                   />
                 )}
-                {step === 3 && answer === "yes" && pkg && (
+                {step === 3 && answer === "yes" && main && (
                   <div className="overflow-hidden rounded-3xl border border-line bg-white">
-                    <div className="flex items-center justify-between gap-4 px-5 py-4">
+                    <ul className="divide-y divide-line" aria-label="Your packages">
+                      {lines.map((l) => {
+                        const has = owned[l.pkg.id] ?? [];
+                        return (
+                          <li key={l.pkg.id} className="flex animate-fade-in items-center justify-between gap-4 px-5 py-4">
+                            <div className="min-w-0">
+                              <p className="text-[0.9375rem] font-semibold leading-snug text-ink-900">{l.pkg.name}</p>
+                              <p className="tnum mt-0.5 text-[0.8125rem] text-ink-500">
+                                <span className="font-semibold text-ink-800">{naira(lineMonthly(l))}</span> a month
+                              </p>
+                              {has.length > 0 && (
+                                <p className="mt-1 text-[0.8125rem] text-ink-500">You already have {listNames(has)}. This adds a separate plan.</p>
+                              )}
+                            </div>
+                            {maxQuantity > 1 ? (
+                              <QuantityStepper
+                                value={l.quantity}
+                                onChange={(n) => setQuantity(l.pkg.id, n)}
+                                max={maxQuantity}
+                                label={`${l.pkg.name} packages`}
+                                onRemove={() => toggle(l.pkg.id)}
+                                className="shrink-0"
+                              />
+                            ) : (
+                              <Button type="button" variant="secondary" size="sm" pill onClick={() => toggle(l.pkg.id)} aria-label={`Remove ${l.pkg.name}`}>
+                                Remove
+                              </Button>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <div className="flex items-center justify-between gap-4 border-t border-line bg-sand/50 px-5 py-3.5">
                       <div className="min-w-0">
-                        <p className="text-[0.9375rem] font-semibold text-ink-900">
-                          {planName} · <span className="tnum whitespace-nowrap">{naira(monthlyKobo)}/month</span>
-                        </p>
+                        <p className="tnum text-[0.9375rem] font-semibold text-ink-900">{naira(monthlyKobo)} a month</p>
                         <p className="tnum mt-0.5 text-[0.8125rem] text-ink-500">
-                          {plural(pkg.duration_months, "payment")} · {contributionPeriod(pkg.start_month, pkg.duration_months)} ·{" "}
-                          {naira(monthlyKobo * pkg.duration_months)} in all
+                          <span className="whitespace-nowrap">{contributionPeriod(main.start_month, length)} ·</span>{" "}
+                          <span className="whitespace-nowrap">{naira(basketTotal(lines, length))} in all</span>
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => setShowCalendar((v) => !v)}
                         aria-expanded={showCalendar}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-ink-700 transition hover:border-ink-300"
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-white px-3 py-1.5 text-xs font-semibold text-ink-700 transition hover:border-ink-300"
                       >
                         <CalendarDays className="size-3.5" /> Calendar
                         <ChevronDown className={cn("size-3.5 transition-transform", showCalendar && "rotate-180")} />
@@ -1089,43 +1131,25 @@ function Wizard({
                         </p>
                         {decemberWithNovember && (
                           <p className="mt-1.5 flex items-center gap-2 text-[0.8125rem] text-ink-500">
-                            <CalendarDays className="size-3.5 shrink-0 text-ink-400" /> {decemberRule(pkg.due_day)}
+                            <CalendarDays className="size-3.5 shrink-0 text-ink-400" /> {decemberRule(main.due_day)}
                           </p>
                         )}
                       </div>
                     )}
-                    {maxQuantity > 1 && (
-                      <div className="flex items-center justify-between gap-4 border-t border-line px-5 py-4">
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-ink-800">How many {pkg.name} packages?</p>
-                          <p className="tnum mt-0.5 text-[0.8125rem] text-ink-500">
-                            {quantity > 1
-                              ? `${quantity} × ${naira(pkg.monthly_amount_kobo)} a month, and ${quantity} times the food.`
-                              : "Saving for a bigger household, or for others too? Take more than one."}
-                          </p>
-                          {alreadyHas.length > 0 && (
-                            <p className="mt-1 text-[0.8125rem] text-ink-500">
-                              You already have {alreadyHas.join(" and ")}. This adds a separate plan with its own payments.
-                            </p>
-                          )}
-                        </div>
-                        <QuantityStepper value={quantity} onChange={setQuantity} max={maxQuantity} label={`${pkg.name} packages`} className="shrink-0" />
-                      </div>
-                    )}
-                    {pkg.duration_months > 1 && (
+                    {length > 1 && (
                       <div className="border-t border-line px-5 py-4">
                         <div className="flex items-start justify-between gap-4">
                           <div className="min-w-0">
-                            <p className="text-sm font-semibold text-ink-800">How many months would you like to pay for today?</p>
+                            <p className="text-sm font-semibold text-ink-800">How many months today?</p>
                             <p className="mt-0.5 text-[0.8125rem] text-ink-500">
                               {dueNowMonths > 1
-                                ? `This cycle started in ${formatMonth(pkg.start_month)}, so ${dueNowMonths} months are already due.`
+                                ? `This cycle started in ${formatMonth(main.start_month)}, so ${dueNowMonths} months are already due.`
                                 : "Any number you like, from one month to the whole year."}
                             </p>
                           </div>
                           <button
                             type="button"
-                            onClick={() => setMonths(pkg.duration_months)}
+                            onClick={() => setMonths(length)}
                             disabled={remaining === 0}
                             className="shrink-0 rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-ink-700 transition hover:border-ink-300 disabled:opacity-40"
                           >
@@ -1143,7 +1167,7 @@ function Wizard({
                                 ? "Nothing more to pay this year."
                                 : dueNowMonths > months
                                   ? `${plural(dueNowMonths - months, "more month")} already due. Pay from your dashboard.`
-                                  : `Next: ${naira(monthlyKobo * dueTogether)} by ${schedule[months]?.due}.`}
+                                  : `Next: ${naira(nextKobo)} by ${schedule[months]?.due}.`}
                               {fee > 0 ? ` Includes ${naira(fee)} registration.` : ""}
                             </p>
                           </div>
@@ -1254,12 +1278,15 @@ function Wizard({
                     <span className="hidden items-center gap-1.5 text-xs text-ink-400 lg:flex">
                       press Enter <CornerDownLeft className="size-3" />
                     </span>
-                    <Button type="submit" size="lg" className="min-w-40">
-                      {step === 3 && pkg ? (
+                    <Button type="submit" size="lg" className="min-w-40 max-sm:px-5">
+                      {step === 3 && main ? (
                         <span>
-                          Continue<span className="max-sm:hidden"> with {planName}</span>
+                          Continue
+                          {/* short enough for a phone; the names have room on a larger screen */}
+                          {lines.length > 1 && <span className="max-[374px]:hidden sm:hidden"> · {lines.length} packages</span>}
+                          <span className="max-sm:hidden"> with {planName}</span>
                         </span>
-                      ) : step === 3 && choice === null ? (
+                      ) : step === 3 && answer === "no" ? (
                         "Continue: register only"
                       ) : (
                         "Continue"
@@ -1278,7 +1305,7 @@ function Wizard({
                     loadingLabel="Setting up your account…"
                     className="h-14 text-base"
                   >
-                    <Lock /> Pay {naira(todayKobo)} {pkg ? `and start ${planName}` : "and open my account"}
+                    <Lock /> Pay {naira(todayKobo)} {lines.length > 1 ? `and start ${lines.length} packages` : main ? `and start ${planName}` : "and open my account"}
                   </Button>
                   <div className="flex items-center justify-between gap-3">
                     <Button type="button" variant="ghost" size="sm" onClick={() => goTo(3)}>
@@ -1297,8 +1324,8 @@ function Wizard({
           <div className="sticky top-8 space-y-4">
             <div className="animate-rise">
               <AccountCard
-                packageName={cardName}
-                year={pkg?.cycle_year ?? cycleYear}
+                packageName={onCard}
+                year={main?.cycle_year ?? cycleYear}
                 holder={values.full_name}
                 readyMonth={lastMonth}
                 place={placeLabel}

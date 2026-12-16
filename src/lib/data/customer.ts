@@ -1,6 +1,7 @@
 import "server-only";
 import type { Session } from "@/lib/auth";
 import { lagosToday } from "@/lib/format";
+import { basketReferences } from "@/lib/payments";
 import type { EnrollmentEvent, EnrollmentOverview, InstallmentOverview, PackageItem, PaymentOverview } from "@/types/db";
 
 export async function getMyEnrollments(session: Session) {
@@ -56,4 +57,24 @@ export async function getEnrollmentDetail(session: Session, enrollmentId: string
     payments: (payments.data ?? []) as PaymentOverview[],
     items: (items.data ?? []) as PackageItem[],
   };
+}
+
+/** Everything the account home shows besides the plans themselves. */
+export async function getAccountActivity(session: Session) {
+  const db = session.supabase;
+  const [inst, payments] = await Promise.all([
+    db.from("installment_overview").select("*").eq("user_id", session.userId).order("month_index"),
+    db.from("payment_overview").select("*").eq("user_id", session.userId).eq("status", "success").order("paid_at", { ascending: false }).limit(5),
+  ]);
+  return { installments: (inst.data ?? []) as InstallmentOverview[], recent: (payments.data ?? []) as PaymentOverview[] };
+}
+
+/** The plans a payment was for: several when they were paid together, none for the registration fee alone. */
+export async function getPlansPaid(session: Session, reference: string) {
+  const db = session.supabase;
+  const { data } = await db.from("payment_overview").select("enrollment_id, raw").eq("reference", reference).maybeSingle<{ enrollment_id: string | null; raw: unknown }>();
+  const together = basketReferences(data?.raw);
+  if (!together) return data?.enrollment_id ? [data.enrollment_id] : [];
+  const { data: rows } = await db.from("payment_overview").select("enrollment_id, reference").in("reference", together);
+  return together.flatMap((r) => rows?.find((x) => x.reference === r)?.enrollment_id ?? []) as string[];
 }

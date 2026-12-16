@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Check, Gift } from "lucide-react";
+import { ArrowRight, Check, Gift, Plus } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { contributionPeriod, naira } from "@/lib/format";
 import { qtyLabel } from "@/lib/quantity";
@@ -13,8 +13,8 @@ import type { PackageWithItems } from "@/types/db";
  * monthly price, what's included, and one clear action. The featured package
  * sits a little higher with a solid button.
  *
- * Links to sign-up by default; with `onSelect` it becomes a choice in a
- * radio group (the "Add a package" step of Join us).
+ * Links to sign-up by default; with `onSelect` it can be ticked and unticked
+ * (the "Add a package" step of Join us, where several can be chosen).
  */
 export function PackageCard({
   pkg,
@@ -101,10 +101,12 @@ export function PackageCard({
             >
               {selected ? (
                 <>
-                  <Check strokeWidth={3} /> Selected
+                  <Check strokeWidth={3} /> Added
                 </>
               ) : (
-                "Select"
+                <>
+                  <Plus /> Add
+                </>
               )}
             </span>
           ) : (
@@ -138,7 +140,7 @@ export function PackageCard({
 
   return (
     <div
-      role="radio"
+      role="checkbox"
       aria-checked={selected}
       aria-label={`${pkg.name}, ${naira(pkg.monthly_amount_kobo)} a month`}
       tabIndex={0}

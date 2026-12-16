@@ -13,7 +13,12 @@ import { formatDate, formatMonth, naira } from "@/lib/format";
 type Account = {
   name: string;
   fullName: string;
+  /** what was just paid for: "Gold", or "Gold and 2 × Student" */
   packageName: string;
+  /** the same, short enough for the card: "Gold + 2 more" */
+  cardName: string;
+  /** several packages in that payment */
+  several: boolean;
   year: number;
   customerCode: string | null;
   referralCode: string | null;
@@ -23,8 +28,6 @@ type Account = {
   place: string | null;
   lastMonth: string;
   siteUrl: string;
-  /** set when the customer has several plans: the one on screen */
-  planId: string | null;
   /** another plan for someone whose account is already open */
   addition: boolean;
 };
@@ -57,7 +60,6 @@ function Feedback({ account }: { account: Account }) {
     if (paid || pendingPayment === "failed" || pendingPayment === "abandoned" || pendingPayment === "error" || params.get("password")) {
       const next = new URLSearchParams(params);
       ["paid", "payment", "password"].forEach((k) => next.delete(k));
-      if (account.planId) next.set("e", account.planId);
       if (!welcome && !completed) router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false });
     }
     // run once on arrival
@@ -78,7 +80,7 @@ function Feedback({ account }: { account: Account }) {
 
   const close = () => {
     setOpen(false);
-    router.replace(account.planId ? `${pathname}?e=${account.planId}` : pathname, { scroll: false });
+    router.replace(pathname, { scroll: false });
   };
 
   const a = account;
@@ -96,7 +98,7 @@ function Feedback({ account }: { account: Account }) {
             </span>
             <DialogTitle className="mt-6 text-3xl text-cream">Every month is paid!</DialogTitle>
             <DialogDescription className="mt-2 text-ink-300">
-              Congratulations, {a.name}. {a.packageName} is fully paid, and we&apos;ll let you know as it&apos;s prepared.
+              Congratulations, {a.name}. {a.packageName} {a.several ? "are" : "is"} fully paid, and we&apos;ll let you know as {a.several ? "they're" : "it's"} prepared.
             </DialogDescription>
             <Button variant="leaf" size="lg" className="mt-8" onClick={close}>
               Back to my account
@@ -108,7 +110,7 @@ function Feedback({ account }: { account: Account }) {
               <div aria-hidden className="pointer-events-none absolute -top-24 left-1/2 size-72 -translate-x-1/2 rounded-full bg-leaf-300/20 blur-3xl" />
               <div className="relative mx-auto max-w-[20rem] animate-rise">
                 <AccountCard
-                  packageName={a.packageName}
+                  packageName={a.cardName}
                   year={a.year}
                   holder={a.fullName}
                   code={a.customerCode}
@@ -124,10 +126,14 @@ function Feedback({ account }: { account: Account }) {
                   <Check className="size-3" strokeWidth={3} /> Payment confirmed
                 </p>
                 <DialogTitle className="mt-3 text-[1.75rem] leading-tight text-cream">
-                  {a.addition ? `${a.packageName} is added, ${a.name}.` : `Your account is open, ${a.name}.`}
+                  {a.addition ? `${a.packageName} ${a.several ? "are" : "is"} added, ${a.name}.` : `Your account is open, ${a.name}.`}
                 </DialogTitle>
                 <DialogDescription className="mt-1.5 text-sm text-ink-300">
-                  {a.addition ? "It has its own payments and customer ID. Your receipt is on its way to your email." : "Your receipt and login details are on their way to your email."}
+                  {a.several
+                    ? `${a.addition ? "" : `${a.packageName} are active. `}Each package has its own schedule and receipt, on the way to your email.`
+                    : a.addition
+                      ? "It has its own payments and customer ID. Your receipt is on its way to your email."
+                      : "Your receipt and login details are on their way to your email."}
                 </DialogDescription>
               </div>
             </div>

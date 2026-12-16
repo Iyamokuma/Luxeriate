@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { env } from "@/lib/env";
+import { listNames } from "@/lib/basket";
 import { firstName, formatDate, formatDateTime, formatMonth, monthName, naira } from "@/lib/format";
 import { bodyToHtml, bodyToText, fill, layout, type Vars } from "./render";
 import { sendEmail, sendEmailBatch } from "./send";
@@ -91,8 +92,46 @@ export async function deliver({ key, to, vars, userId, enrollmentId, dedupeKey }
   }
 }
 
+/**
+ * The same for several plans paid together: one welcome that names them all,
+ * then each plan's own receipt.
+ */
+export async function notifyPaymentResults(results: FinalizeResult[]) {
+  const opened = results.filter((r) => r.processed && r.activated && r.enrollment_id);
+  const together = opened.length > 1;
+  if (together) await sendWelcome(opened);
+  for (const r of results) await notifyPaymentResult(r, { welcome: !together });
+}
+
+/** "Welcome, your package is active", for the plans a payment has just started. */
+async function sendWelcome(opened: FinalizeResult[]) {
+  const { data } = await createAdminClient()
+    .from("enrollment_overview")
+    .select("id, collection_point_name, monthly_amount_kobo, customer_code, referral_code")
+    .in("id", opened.map((r) => r.enrollment_id!));
+  const plans = opened.map((r) => ({ r, e: data?.find((x) => x.id === r.enrollment_id) }));
+  const { r, e } = plans[0];
+  await deliver({
+    key: "welcome",
+    to: r.email,
+    userId: r.user_id,
+    enrollmentId: r.enrollment_id,
+    dedupeKey: `welcome:${r.enrollment_id}`,
+    vars: {
+      first_name: firstName(r.full_name),
+      full_name: r.full_name,
+      customer_id: r.customer_code ?? e?.customer_code ?? "",
+      package_name: listNames(opened.map((x) => x.package_name ?? "")),
+      login_email: r.email,
+      monthly_amount: naira(plans.reduce((t, p) => t + Number(p.e?.monthly_amount_kobo ?? 0), 0)),
+      collection_point: e?.collection_point_name ?? "your chosen collection point",
+      referral_code: r.referral_code ?? e?.referral_code ?? "",
+    },
+  });
+}
+
 /** Welcome, receipt and completion emails after a confirmed payment. */
-export async function notifyPaymentResult(r: FinalizeResult) {
+export async function notifyPaymentResult(r: FinalizeResult, { welcome = true }: { welcome?: boolean } = {}) {
   if (!r.processed) return;
 
   // The registration fee on its own: one welcome email, which is also the receipt.
@@ -119,7 +158,7 @@ export async function notifyPaymentResult(r: FinalizeResult) {
   const admin = createAdminClient();
   const { data: e } = await admin
     .from("enrollment_overview")
-    .select("collection_point_name, monthly_amount_kobo, savings_return_kobo, customer_code, referral_code, duration_months")
+    .select("collection_point_name, savings_return_kobo, customer_code")
     .eq("id", r.enrollment_id)
     .single();
 
@@ -130,22 +169,7 @@ export async function notifyPaymentResult(r: FinalizeResult) {
     package_name: r.package_name,
   };
 
-  if (r.activated) {
-    await deliver({
-      key: "welcome",
-      to: r.email,
-      userId: r.user_id,
-      enrollmentId: r.enrollment_id,
-      dedupeKey: `welcome:${r.enrollment_id}`,
-      vars: {
-        ...common,
-        login_email: r.email,
-        monthly_amount: naira(e?.monthly_amount_kobo),
-        collection_point: e?.collection_point_name ?? "your chosen collection point",
-        referral_code: r.referral_code ?? e?.referral_code ?? "",
-      },
-    });
-  }
+  if (r.activated && welcome) await sendWelcome([r]);
 
   const labels = r.month_labels ?? [];
   const monthsLabel =

@@ -1,44 +1,37 @@
 import Link from "next/link";
-import { ArrowDownRight, Plus, Receipt } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { ChangePackageButton, type PackageChoice } from "@/components/dashboard/change-package";
 import { PayButton } from "@/components/dashboard/pay-button";
 import { FULFILMENT_LABEL } from "@/lib/constants";
-import type { PaymentRecord, Standing } from "@/lib/customer-insights";
-import { formatDate, formatMonth, greeting, monthName, naira, percent, plural } from "@/lib/format";
+import { payablePlan, type PaymentRecord, type Standing } from "@/lib/customer-insights";
+import { formatDate, monthName, naira, percent, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { EnrollmentOverview, InstallmentOverview } from "@/types/db";
 
 /** Where an upgrade or downgrade is still allowed: the packages, today, and the last day. */
 export type ChangeOptions = { choices: PackageChoice[]; today: string; lastDay: string };
 
-/**
- * The top of the customer dashboard: where this plan stands, what to do next,
- * and the customer's own package box filling month by month.
- */
+/** The top of a plan's page: the way back, where the plan stands, and what to do next. */
 export function PlanHero({
-  name,
   enrollments,
   e,
   installments,
   standing: s,
   record,
-  payParam,
   change,
 }: {
-  name: string;
   enrollments: EnrollmentOverview[];
   e: EnrollmentOverview;
   installments: InstallmentOverview[];
   standing: Standing;
   record: PaymentRecord;
-  payParam: boolean;
   change?: ChangeOptions | null;
 }) {
   const pct = percent(e.paid_kobo, e.total_kobo);
   const unpaid = installments.filter((i) => !i.paid_at);
-  const nextMonths = unpaid.map((i) => formatMonth(i.period_month, "short"));
+  const payable = payablePlan(e, installments);
   const dueKobo = s.kind === "late" || s.kind === "due" ? s.dueNow.reduce((t, i) => t + Number(i.amount_kobo), 0) : 0;
   const pending = e.status === "pending_payment";
   const regKobo = Number(e.registration_fee_kobo);
@@ -49,30 +42,24 @@ export function PlanHero({
 
   return (
     <section className="space-y-4">
-      {/* on a phone the plans get a row of their own, under the greeting and the button */}
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3">
-        <h1 className="mr-auto min-w-0 text-xl font-semibold tracking-[-0.02em] text-ink-900 sm:text-2xl">
-          {greeting()}, {name}
-        </h1>
+      <div className="flex items-center justify-between gap-4">
+        <Link href="/dashboard" className="inline-flex h-9 shrink-0 items-center gap-1.5 text-sm font-semibold text-ink-600 hover:text-ink-900">
+          <ArrowLeft className="size-4" /> Home
+        </Link>
         {enrollments.length > 1 && (
-          <div className="min-w-0 max-w-full max-md:order-last max-md:w-full">
+          <div className="min-w-0 max-md:hidden">
             <PlanSwitcher enrollments={enrollments} current={e.id} />
           </div>
         )}
-        <Button asChild variant="secondary" size="sm" pill>
-          <Link href="/join">
-            <Plus /> Add a package
-          </Link>
-        </Button>
       </div>
 
       {/* the account: balance first, like a bank card */}
       <div className="overflow-hidden rounded-3xl bg-night text-cream shadow-lift">
         <div className="flex flex-col gap-6 p-6 sm:p-8 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
-            <p className="text-sm font-medium text-ink-300">
-              {e.package_name} savings · {e.cycle_year}
-            </p>
+            <h1 className="text-xl font-semibold tracking-[-0.02em] sm:text-2xl">
+              {e.package_name} <span className="font-normal text-ink-400">· {e.cycle_year}</span>
+            </h1>
             <div className="mt-1 flex items-center gap-1 font-mono text-xs tracking-wide text-ink-400">
               {e.customer_code ? (
                 <>
@@ -98,32 +85,16 @@ export function PlanHero({
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2.5">
+          {/* on a phone: paying on its own line, the rest side by side below */}
+          <div className="flex flex-wrap gap-2.5 max-sm:[&>*:first-child]:basis-full max-sm:[&>*]:flex-1 max-sm:[&>*]:px-3">
             {pending ? (
-              <PayButton
-                enrollmentId={e.id}
-                monthlyKobo={e.monthly_amount_kobo}
-                remainingMonths={unpaid.length}
-                durationMonths={e.duration_months}
-                registrationKobo={regKobo}
-                creditKobo={e.credit_kobo}
-                nextMonths={nextMonths}
-                variant="leaf"
-                label="Pay to activate"
-                autoOpen={payParam}
-              />
+              <PayButton plans={[payable]} registrationKobo={regKobo} size="md" variant="leaf" label="Pay to activate" />
             ) : unpaid.length > 0 ? (
               <PayButton
-                enrollmentId={e.id}
-                monthlyKobo={e.monthly_amount_kobo}
-                remainingMonths={unpaid.length}
-                durationMonths={e.duration_months}
-                creditKobo={e.credit_kobo}
-                defaultMonths={s.kind === "late" || s.kind === "due" ? Math.max(1, s.dueNow.length) : 1}
-                nextMonths={nextMonths}
+                plans={[payable]}
+                size="md"
                 variant="leaf"
                 label={dueKobo > 0 ? `Pay ${naira(Math.max(100, dueKobo - e.credit_kobo))}` : notStarted ? "Pay first month" : "Pay ahead"}
-                autoOpen={payParam}
               />
             ) : (
               <Button asChild variant="leaf">
@@ -216,7 +187,7 @@ function PlanSwitcher({ enrollments, current }: { enrollments: EnrollmentOvervie
         return (
           <Link
             key={x.id}
-            href={`/dashboard?e=${x.id}`}
+            href={`/dashboard/packages/${x.id}`}
             aria-current={active ? "page" : undefined}
             className={cn(
               "inline-flex shrink-0 items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-semibold transition",

@@ -3,15 +3,87 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { getSession, isRegistered, isStaff } from "@/lib/auth";
+import { STATES } from "@/lib/data/nigeria";
 import { packageChangeReady } from "@/lib/db-features";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { startPayment, startRegistrationPayment, type StartPaymentResult } from "@/lib/payments";
+import { confirmPayment, startPlansPayment, startRegistrationPayment, type StartPaymentResult } from "@/lib/payments";
+import { checkBasket, openPlans, resolvePlace } from "@/lib/plans";
+import type { BasketItem } from "@/lib/basket";
 import { fieldErrors, normalisePhone, profileUpdateSchema } from "@/lib/validation";
 
-export async function startPaymentAction(enrollmentId: string, months: number): Promise<StartPaymentResult> {
+const plansToPay = z.array(z.object({ enrollmentId: z.uuid(), months: z.number().int().min(1).max(24) })).min(1).max(50);
+
+/** Pay for one plan or several in one go, each for its own number of months. */
+export async function startPaymentAction(plans: { enrollmentId: string; months: number }[]): Promise<StartPaymentResult> {
   const session = await getSession("customer");
   if (!session) return { ok: false, error: "Please sign in again." };
-  return startPayment({ enrollmentId, userId: session.userId, months });
+  const parsed = plansToPay.safeParse(plans);
+  if (!parsed.success || new Set(parsed.data.map((p) => p.enrollmentId)).size !== parsed.data.length) {
+    return { ok: false, error: "Please choose what to pay for." };
+  }
+  return startPlansPayment({ userId: session.userId, plans: parsed.data });
+}
+
+/** "Add a package" on the dashboard: one or more new plans, paid for together. */
+export async function addPackagesAction(input: {
+  packages: BasketItem[];
+  months: number;
+  collectionPointId: string;
+  deliveryState?: string | null;
+}): Promise<StartPaymentResult> {
+  const session = await getSession("customer");
+  if (!session || isStaff(session.profile)) return { ok: false, error: "Please sign in again." };
+  if (!isRegistered(session.profile)) return { ok: false, error: "Please pay your registration fee first." };
+  const basket = await checkBasket(input.packages);
+  if (!basket.ok) return basket;
+  if (!z.number().int().min(1).max(24).safeParse(input.months).success) return { ok: false, error: "Please choose how many months to pay for." };
+  if (!z.uuid().safeParse(input.collectionPointId).success) return { ok: false, error: "Please choose where your package should go." };
+  if (input.deliveryState && !STATES.includes(input.deliveryState)) return { ok: false, error: "Choose the state we should deliver to." };
+  const place = await resolvePlace(input.collectionPointId, input.deliveryState);
+  if (!place.ok) return { ok: false, error: place.error };
+  const opened = await openPlans({ userId: session.userId, items: basket.items, place });
+  if (!opened.ok) return { ok: false, error: opened.error };
+  return startPlansPayment({ userId: session.userId, plans: opened.enrollmentIds.map((enrollmentId) => ({ enrollmentId, months: input.months })) });
+}
+
+/**
+ * Drop a package that was chosen but never paid for. A payment may still be on
+ * its way (a bank transfer can take a while), so Paystack is asked first.
+ */
+export async function removeUnpaidPlanAction(enrollmentId: string): Promise<{ ok: true; paid?: boolean } | { ok: false; error: string }> {
+  const session = await getSession("customer");
+  if (!session) return { ok: false, error: "Please sign in again." };
+  if (!z.uuid().safeParse(enrollmentId).success) return { ok: false, error: "We couldn't find that package." };
+  const admin = createAdminClient();
+  const { data: started } = await admin
+    .from("payments")
+    .select("reference")
+    .eq("enrollment_id", enrollmentId)
+    .eq("user_id", session.userId)
+    .eq("status", "pending")
+    .order("created_at", { ascending: false })
+    .limit(5);
+  for (const { reference } of started ?? []) {
+    const r = await confirmPayment(reference, { userId: session.userId });
+    if (r.ok && r.status === "success") {
+      refresh();
+      return { ok: true, paid: true };
+    }
+    // Paystack is still working on it, or couldn't be asked just now
+    if (!r.ok || r.status === "pending") {
+      return { ok: false, error: "A payment for this package is still being checked. Please try again in a few minutes." };
+    }
+  }
+  const { data, error } = await admin
+    .from("enrollments")
+    .update({ status: "cancelled", cancelled_at: new Date().toISOString(), cancel_reason: "Removed by the customer before paying" })
+    .eq("id", enrollmentId)
+    .eq("user_id", session.userId)
+    .eq("status", "pending_payment")
+    .select("id");
+  if (error || !data?.length) return { ok: false, error: "We couldn't remove that package. Please refresh and try again." };
+  refresh();
+  return { ok: true };
 }
 
 /** Pay the registration fee on its own, for an account that hasn't yet. */

@@ -1,45 +1,35 @@
 import Link from "next/link";
-import { ArrowUpRight, Building2, Download, Flame, Receipt, Sparkles, Timer, Wallet } from "lucide-react";
+import { ArrowUpRight, Download, Flame, Receipt, Timer, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { CopyButton } from "@/components/ui/copy-button";
-import { ArcsMotif } from "@/components/ui/logo";
 import { ProgressRing } from "@/components/ui/progress";
 import { Basket } from "@/components/dashboard/basket";
 import { JourneyChart } from "@/components/dashboard/journey-chart";
 import { MonthGrid } from "@/components/dashboard/month-grid";
 import { PlanHero, type ChangeOptions } from "@/components/dashboard/plan-hero";
-import { ReferralShare } from "@/components/dashboard/referral-share";
 import { Timeline } from "@/components/dashboard/timeline";
-import { PaymentFeedback } from "@/components/dashboard/welcome";
 import { CHANNEL_LABEL } from "@/lib/constants";
 import { journey, paymentRecord, standing, type PaymentRecord } from "@/lib/customer-insights";
-import { env } from "@/lib/env";
-import { formatDate, formatMonth, greeting, lagosToday, naira, percent, placeText, plural } from "@/lib/format";
+import { formatDate, formatMonth, lagosToday, naira, percent, plural, monthsCovered } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { EnrollmentEvent, EnrollmentOverview, InstallmentOverview, PackageItem, PaymentOverview, Profile } from "@/types/db";
+import type { EnrollmentEvent, EnrollmentOverview, InstallmentOverview, PackageItem, PaymentOverview } from "@/types/db";
 
-export function DashboardOverview({
-  name,
+/** Everything about one plan: where it stands, month by month, what's inside, and its receipts. */
+export function PlanDetails({
   enrollments,
   e,
   installments,
   events,
   payments,
   items,
-  profile,
-  payParam,
   change,
 }: {
-  name: string;
   enrollments: EnrollmentOverview[];
   e: EnrollmentOverview;
   installments: InstallmentOverview[];
   events: EnrollmentEvent[];
   payments: PaymentOverview[];
   items: PackageItem[];
-  profile: Pick<Profile, "dva_account_number" | "dva_bank_name" | "dva_account_name">;
-  payParam: boolean;
   change?: ChangeOptions | null;
 }) {
   const today = lagosToday();
@@ -75,7 +65,7 @@ export function DashboardOverview({
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-ink-900">
-                    {p.months_label ?? (p.registration_kobo ? "Registration" : "Credit")}
+                    {p.months_label ? monthsCovered(p.months_label.split(", ")) : p.registration_kobo ? "Registration" : "Credit"}
                     {p.registration_kobo > 0 && p.months_label ? " + registration" : ""}
                   </p>
                   <p className="truncate text-xs text-ink-400">
@@ -98,33 +88,12 @@ export function DashboardOverview({
 
   return (
     <div className="space-y-6 sm:space-y-7">
-      <PaymentFeedback
-        account={{
-          name,
-          fullName: e.full_name,
-          packageName: e.package_name,
-          year: e.cycle_year,
-          customerCode: e.customer_code,
-          referralCode: e.referral_code,
-          monthlyKobo: e.monthly_amount_kobo,
-          nextDue: e.next_due_date,
-          place: placeText({ name: e.collection_point_name, kind: e.collection_point_kind, deliveryState: e.delivery_state }),
-          lastMonth,
-          siteUrl: env.siteUrl,
-          // with several plans, stay on this one after the message closes
-          planId: enrollments.length > 1 ? e.id : null,
-          addition: enrollments.some((x) => x.id !== e.id && x.status !== "pending_payment"),
-        }}
-      />
-
       <PlanHero
-        name={name}
         enrollments={enrollments}
         e={e}
         installments={installments}
         standing={s}
         record={record}
-        payParam={payParam}
         change={change}
       />
 
@@ -172,41 +141,6 @@ export function DashboardOverview({
         </div>
 
         <div className="min-w-0 space-y-5">
-          {e.referral_code && (
-            <div className="relative overflow-hidden rounded-[1.25rem] bg-forest-800 p-6 text-cream shadow-float">
-              <ArcsMotif className="absolute -right-10 -top-12 h-44 text-leaf-300/20" />
-              <div className="relative">
-                <p className="flex items-center gap-2 font-mono text-[0.625rem] font-medium uppercase tracking-[0.16em] text-leaf-300">
-                  <Sparkles className="size-3.5" /> Your referral code
-                </p>
-                <p className="mt-3 font-mono text-[1.75rem] font-semibold tracking-[0.08em]">{e.referral_code}</p>
-                <p className="mt-1 text-sm text-forest-100/80">Friends and family enter it when they register. Luxuriate rewards top referrers.</p>
-                <div className="mt-5 [&_a]:border-white/20 [&_a]:bg-white/10 [&_a]:text-cream [&_a:hover]:bg-white/15 [&_button]:border-white/20 [&_button]:bg-white/10 [&_button]:text-cream [&_button:hover]:bg-white/15">
-                  <ReferralShare code={e.referral_code} siteUrl={env.siteUrl} compact />
-                </div>
-                <Link href="/dashboard/referrals" className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-leaf-200 hover:text-leaf-100">
-                  See who joined with your code <ArrowUpRight className="size-3.5" />
-                </Link>
-              </div>
-            </div>
-          )}
-
-          {profile.dva_account_number && (
-            <Card>
-              <CardContent>
-                <p className="flex items-center gap-2 text-sm font-medium text-ink-500">
-                  <Building2 className="size-4" /> Your personal account number
-                </p>
-                <p className="mt-2 font-mono text-2xl font-semibold tracking-wider text-ink-900">{profile.dva_account_number}</p>
-                <p className="text-sm text-ink-500">
-                  {profile.dva_bank_name} · {profile.dva_account_name}
-                </p>
-                <p className="mt-3 text-xs text-ink-400">Transfer from any banking app. Payments are matched to you automatically.</p>
-                <CopyButton value={profile.dva_account_number} className="mt-4" label="Copy account number" />
-              </CardContent>
-            </Card>
-          )}
-
           {events.length > 0 && (
             <Card>
               <CardHeader>
@@ -268,17 +202,6 @@ function RecordCard({ record, e }: { record: PaymentRecord; e: EnrollmentOvervie
         </dl>
       </CardContent>
     </Card>
-  );
-}
-
-export function Greeting({ name, subtitle }: { name: string; subtitle?: string }) {
-  return (
-    <div>
-      <h1 className="font-display text-3xl font-semibold tracking-tight text-ink-900 sm:text-4xl">
-        {greeting()}, <span className="text-forest-700">{name}</span>
-      </h1>
-      <p className="mt-1.5 text-ink-500">{subtitle ?? "Here's where your foodstuff savings stand."}</p>
-    </div>
   );
 }
 

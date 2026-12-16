@@ -2,18 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Gift, LayoutDashboard, Receipt, UserRound } from "lucide-react";
+import { Gift, House, Receipt, UserRound } from "lucide-react";
+import { WhatsAppGlyph } from "@/components/ui/whatsapp-glyph";
 import { cn } from "@/lib/utils";
 
 const ITEMS = [
-  { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+  { href: "/dashboard", label: "Home", icon: House },
   { href: "/dashboard/payments", label: "Payments", icon: Receipt },
   { href: "/dashboard/referrals", label: "Referrals", icon: Gift },
   { href: "/dashboard/profile", label: "Profile", icon: UserRound },
 ];
 
 function isActive(pathname: string, href: string) {
-  return href === "/dashboard" ? pathname === href : pathname.startsWith(href);
+  // a package's own page belongs to Home
+  return href === "/dashboard" ? pathname === href || pathname.startsWith("/dashboard/packages") : pathname.startsWith(href);
 }
 
 export function DashboardNav() {
@@ -36,7 +38,12 @@ export function DashboardNav() {
   );
 }
 
-export function MobileTabBar() {
+/**
+ * The tabs at the bottom of the screen on a phone. Help (WhatsApp) sits here
+ * with the others: always in reach, and never on top of an amount the way a
+ * floating button would be.
+ */
+export function MobileTabBar({ helpHref }: { helpHref: string | null }) {
   const pathname = usePathname();
   return (
     <nav
@@ -44,7 +51,7 @@ export function MobileTabBar() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-cream/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
       aria-label="Account"
     >
-      <div className="mx-auto grid max-w-md grid-cols-4">
+      <div className={cn("mx-auto grid max-w-md", helpHref ? "grid-cols-5" : "grid-cols-4")}>
         {ITEMS.map(({ href, label, icon: Icon }) => {
           const active = isActive(pathname, href);
           return (
@@ -61,6 +68,14 @@ export function MobileTabBar() {
             </Link>
           );
         })}
+        {helpHref && (
+          <a href={helpHref} target="_blank" rel="noreferrer" aria-label="Help: chat with us on WhatsApp" className="flex flex-col items-center gap-1 py-2.5">
+            <span className="flex h-7 w-12 items-center justify-center text-[#1faa53]">
+              <WhatsAppGlyph className="size-[1.25rem]" />
+            </span>
+            <span className="text-[0.6875rem] font-semibold text-ink-400">Help</span>
+          </a>
+        )}
       </div>
     </nav>
   );

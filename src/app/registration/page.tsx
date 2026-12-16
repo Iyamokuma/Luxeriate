@@ -8,10 +8,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { LogoutButton } from "@/components/dashboard/logout-button";
 import { PayRegistrationButton } from "@/components/dashboard/member-actions";
 import { PayButton } from "@/components/dashboard/pay-button";
+import { RemoveButton } from "@/components/dashboard/unfinished";
 import { getSession, isRegistered, isStaff } from "@/lib/auth";
 import { getPublicSettings } from "@/lib/data/catalog";
 import { getMyEnrollments } from "@/lib/data/customer";
-import { firstName, formatMonth, naira } from "@/lib/format";
+import { payablePlan, planCost } from "@/lib/customer-insights";
+import { firstName, naira } from "@/lib/format";
 import { firstParam } from "@/lib/utils";
 import type { InstallmentOverview } from "@/types/db";
 import { WhatsAppButton } from "@/components/marketing/whatsapp";
@@ -22,7 +24,7 @@ export const metadata: Metadata = { title: "Finish opening your account" };
 /**
  * The only page a customer sees until their registration fee is confirmed:
  * no dashboard before that. They pay the fee on its own, or with the first
- * month of the package they chose when they joined.
+ * month of the packages they chose when they joined.
  */
 export default function RegistrationPage(props: PageProps<"/registration">) {
   return (
@@ -58,14 +60,15 @@ async function Finish({ searchParams }: { searchParams: PageProps<"/registration
 
   const [settings, enrollments] = await Promise.all([getPublicSettings(), getMyEnrollments(session)]);
   const fee = Number(settings.registration_fee_kobo ?? 300_000);
-  // the package chosen when they joined, waiting on its first payment
-  const plan = enrollments.find((e) => e.status === "pending_payment") ?? null;
-  const { data } = plan
-    ? await session.supabase.from("installment_overview").select("*").eq("enrollment_id", plan.id).is("paid_at", null).order("month_index")
+  // the packages chosen when they joined, waiting on their first payment
+  const waiting = enrollments.filter((e) => e.status === "pending_payment").reverse();
+  const { data } = waiting.length
+    ? await session.supabase.from("installment_overview").select("*").in("enrollment_id", waiting.map((e) => e.id)).is("paid_at", null).order("month_index")
     : { data: null };
-  const unpaid = (data ?? []) as InstallmentOverview[];
-  const planReg = plan ? Number(plan.registration_fee_kobo) || fee : 0;
-  const planTotal = plan ? Math.max(100, planReg + Number(plan.monthly_amount_kobo) - Number(plan.credit_kobo)) : 0;
+  const plans = waiting.map((e) => payablePlan(e, (data ?? []) as InstallmentOverview[]));
+  const planReg = waiting.length ? Number(waiting[0].registration_fee_kobo) || fee : 0;
+  const credit = plans.reduce((t, p) => t + p.creditKobo, 0);
+  const planTotal = planReg + plans.reduce((t, p) => t + planCost(p, 1), 0);
   const name = firstName(session.profile.full_name);
 
   return (
@@ -86,43 +89,35 @@ async function Finish({ searchParams }: { searchParams: PageProps<"/registration
         </div>
 
         <div className="px-6 py-6 sm:px-8 sm:py-7">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-500">{plan ? "Your order" : "To pay"}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-500">{plans.length ? "Your order" : "To pay"}</p>
           <dl className="mt-3 divide-y divide-line">
-            <Row label="Registration fee" sub="One time · opens your account" value={naira(plan ? planReg : fee)} />
-            {plan && (
+            <Row label="Registration fee" sub="One time · opens your account" value={naira(plans.length ? planReg : fee)} />
+            {plans.map((p) => (
               <Row
-                label={`${plan.package_name} · first month`}
-                sub={unpaid[0] ? `${formatMonth(unpaid[0].period_month)} contribution` : "Your first contribution"}
-                value={naira(plan.monthly_amount_kobo)}
+                key={p.id}
+                label={`${p.name} · first month`}
+                sub={p.unpaid[0] ? `${p.unpaid[0]} contribution` : "Your first contribution"}
+                value={naira(p.monthlyKobo)}
+                action={plans.length > 1 ? <RemoveButton plan={p} /> : undefined}
               />
-            )}
-            {plan && Number(plan.credit_kobo) > 0 && <Row label="Credit on your account" value={`−${naira(plan.credit_kobo)}`} />}
+            ))}
+            {credit > 0 && <Row label="Credit on your account" value={`−${naira(credit)}`} />}
           </dl>
           <div className="mt-1 flex items-baseline justify-between border-t-2 border-ink-900 pt-3.5">
             <span className="text-[0.9375rem] font-bold text-ink-900">Pay today</span>
-            <span className="tnum text-[1.75rem] font-bold tracking-[-0.03em] text-ink-950">{naira(plan ? planTotal : fee)}</span>
+            <span className="tnum text-[1.75rem] font-bold tracking-[-0.03em] text-ink-950">{naira(plans.length ? planTotal : fee)}</span>
           </div>
 
           <div className="mt-6">
-            {plan ? (
-              <PayButton
-                enrollmentId={plan.id}
-                monthlyKobo={plan.monthly_amount_kobo}
-                remainingMonths={Math.max(1, unpaid.length)}
-                durationMonths={plan.duration_months}
-                registrationKobo={planReg}
-                creditKobo={plan.credit_kobo}
-                nextMonths={unpaid.map((i) => formatMonth(i.period_month, "short"))}
-                label={`Pay ${naira(planTotal)} and open my account`}
-                block
-              />
+            {plans.length ? (
+              <PayButton plans={plans} registrationKobo={planReg} label={`Pay ${naira(planTotal)} and open my account`} block />
             ) : (
               <PayRegistrationButton feeKobo={fee} variant="primary" block label={`Pay ${naira(fee)} and open my account`} />
             )}
           </div>
 
           <p className="mt-4 text-center text-sm text-ink-500">
-            {plan ? (
+            {plans.length ? (
               <>
                 Rather start with registration only?{" "}
                 <PayRegistrationButton feeKobo={fee} variant="link" size="sm" label={`Pay ${naira(fee)} now`} className="h-auto font-semibold" />
@@ -155,14 +150,17 @@ async function Finish({ searchParams }: { searchParams: PageProps<"/registration
   );
 }
 
-function Row({ label, sub, value }: { label: string; sub?: string; value: string }) {
+function Row({ label, sub, value, action }: { label: string; sub?: string; value: string; action?: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-4 py-3">
       <div className="min-w-0">
         <dt className="text-[0.9375rem] font-semibold text-ink-900">{label}</dt>
         {sub && <dd className="mt-0.5 text-[0.8125rem] text-ink-500">{sub}</dd>}
       </div>
-      <dd className="tnum shrink-0 text-[0.9375rem] font-semibold text-ink-900">{value}</dd>
+      <dd className="tnum flex shrink-0 items-center gap-1 text-[0.9375rem] font-semibold text-ink-900">
+        {value}
+        {action && <span className="-mr-1.5">{action}</span>}
+      </dd>
     </div>
   );
 }

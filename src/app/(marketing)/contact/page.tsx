@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Mail, MapPin, Phone, Truck } from "lucide-react";
-import { WhatsAppIcon, WHATSAPP_HELLO } from "@/components/marketing/whatsapp";
+import { WHATSAPP_HELLO } from "@/components/marketing/whatsapp";
+import { WhatsAppGlyph } from "@/components/ui/whatsapp-glyph";
 import { getCollectionPoints, getPublicSettings, splitPoints } from "@/lib/data/catalog";
 import { whatsappLink } from "@/lib/format";
 import { ContactForm } from "./contact-form";
@@ -41,7 +42,7 @@ export default async function ContactPage() {
               >
                 <span aria-hidden className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-[#25d366]/25 blur-2xl" />
                 <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[#25d366] text-white shadow-[0_8px_20px_-8px_rgb(37_211_102/0.8)]">
-                  <WhatsAppIcon className="size-6" />
+                  <WhatsAppGlyph className="size-6" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[1.0625rem] font-bold tracking-[-0.01em]">Chat on WhatsApp</span>

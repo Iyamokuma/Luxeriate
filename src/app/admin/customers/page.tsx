@@ -49,6 +49,8 @@ async function CustomersContent({ searchParams }: { searchParams: PageProps<"/ad
   if (q) query = query.or(`full_name.ilike.%${q}%,phone.ilike.%${q}%,customer_code.ilike.%${q}%,email.ilike.%${q}%`);
   // "All" is customers whose payment Paystack has confirmed; unpaid sign-ups wait under "Awaiting payment"
   if (status === "late") query = query.eq("status", "active").gt("late_count", 0);
+  // an order dropped before paying was never a customer, so "Cancelled" leaves it out
+  else if (status === "cancelled") query = query.eq("status", status).not("activated_at", "is", null);
   else if (status && !membersView) query = query.eq("status", status);
   else query = query.not("status", "in", "(cancelled,pending_payment)");
   if (pkg) query = query.eq("package_id", pkg);
@@ -58,6 +60,7 @@ async function CustomersContent({ searchParams }: { searchParams: PageProps<"/ad
   const countFor = (s: string, packageId: string) => {
     let c = db.from("enrollment_overview").select("id", { count: "exact", head: true }).eq("cycle_year", year);
     if (s === "late") c = c.eq("status", "active").gt("late_count", 0);
+    else if (s === "cancelled") c = c.eq("status", s).not("activated_at", "is", null);
     else if (s && s !== "nopackage") c = c.eq("status", s);
     else c = c.not("status", "in", "(cancelled,pending_payment)");
     if (packageId) c = c.eq("package_id", packageId);

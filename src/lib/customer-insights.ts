@@ -4,6 +4,7 @@
  * agree on every figure.
  */
 import { CHANNEL_LABEL } from "@/lib/constants";
+import { formatMonth } from "@/lib/format";
 import type { EnrollmentOverview, InstallmentOverview, PaymentOverview } from "@/types/db";
 
 const lagosDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" });
@@ -106,4 +107,39 @@ export function boxItems(e: EnrollmentOverview) {
   if (e.status === "completed") return 12;
   if (!e.duration_months) return 0;
   return Math.round((e.paid_count / e.duration_months) * 12);
+}
+
+/** A plan as the pay window needs it. */
+export type PayablePlan = {
+  id: string;
+  name: string;
+  monthlyKobo: number;
+  creditKobo: number;
+  durationMonths: number;
+  /** the months still to pay, in order: "Jan 2027" */
+  unpaid: string[];
+  /** how many of them are due now or late */
+  due: number;
+};
+
+export function payablePlan(e: EnrollmentOverview, installments: InstallmentOverview[]): PayablePlan {
+  const unpaid = installments.filter((i) => i.enrollment_id === e.id && !i.paid_at).sort((a, b) => a.month_index - b.month_index);
+  return {
+    id: e.id,
+    name: e.package_name,
+    monthlyKobo: Number(e.monthly_amount_kobo),
+    creditKobo: Number(e.credit_kobo),
+    durationMonths: e.duration_months,
+    unpaid: unpaid.map((i) => formatMonth(i.period_month, "short")),
+    due: unpaid.filter((i) => i.state === "due" || i.state === "late").length,
+  };
+}
+
+/** What paying `months` months of a plan costs, after any credit (Paystack's minimum is ₦1). */
+export const planCost = (p: PayablePlan, months: number) => (months > 0 ? Math.max(100, p.monthlyKobo * months - p.creditKobo) : 0);
+
+/** Where the pay window starts: whatever is due, or one month of each plan when nothing is. */
+export function defaultMonths(plans: PayablePlan[]): Record<string, number> {
+  const anyDue = plans.some((p) => p.due > 0);
+  return Object.fromEntries(plans.map((p) => [p.id, Math.min(p.unpaid.length, anyDue ? p.due : 1)]));
 }

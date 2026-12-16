@@ -13,21 +13,22 @@ import type { PackageWithItems } from "@/types/db";
 
 /**
  * The packages as pricing cards in a swipeable row: one card at a time on a
- * phone (the next one peeking in), two on larger screens. Tap a card to
- * choose it.
+ * phone (the next one peeking in), two on larger screens. Tap a card to take
+ * it, tap it again to put it back; any number of them can be chosen.
  */
 export function PackagePicker({
   packages,
   value,
-  onChange,
+  onToggle,
   feeKobo,
   error,
   onGuide,
   onSkip,
 }: {
   packages: PackageWithItems[];
-  value: string | null | undefined;
-  onChange: (id: string) => void;
+  /** the ids of the chosen packages */
+  value: string[];
+  onToggle: (id: string) => void;
   feeKobo: number;
   error?: string;
   /** plays the animated walk-through */
@@ -40,8 +41,8 @@ export function PackagePicker({
 
   // Start on the chosen package (e.g. arriving from its page)
   useEffect(() => {
-    if (!value) return;
-    const el = scroller.current?.querySelector<HTMLElement>(`[data-id="${value}"]`);
+    if (!value.length) return;
+    const el = scroller.current?.querySelector<HTMLElement>(`[data-id="${value[0]}"]`);
     if (el && scroller.current) scroller.current.scrollLeft = el.offsetLeft - scroller.current.offsetLeft - 16;
     // only on arrival
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -74,9 +75,15 @@ export function PackagePicker({
       )}
       <div className="flex items-center justify-between gap-3">
         <p className="text-[0.8125rem] text-ink-500">
-          <span className="tnum font-semibold text-ink-900">{index + 1}</span> of {packages.length} packages
-          <span className="hidden sm:inline"> · tap a card to choose it</span>
-          <span className="sm:hidden"> · swipe to compare</span>
+          <span className="tnum font-semibold text-ink-900">{index + 1}</span> of {packages.length}
+          {value.length ? (
+            <span className="font-semibold text-forest-700" aria-live="polite">
+              {" "}
+              · {value.length} chosen
+            </span>
+          ) : (
+            <span> · tap the ones you like</span>
+          )}
         </p>
         <div className="flex gap-1.5">
           <button
@@ -103,8 +110,8 @@ export function PackagePicker({
       <div
         ref={scroller}
         onScroll={onScroll}
-        role="radiogroup"
-        aria-label="Package"
+        role="group"
+        aria-label="Packages: choose one or more"
         id="package"
         tabIndex={-1}
         className="scrollbar-none -mx-4 mt-1 flex snap-x snap-mandatory scroll-px-4 items-start gap-4 overflow-x-auto px-4 pb-6 outline-none sm:-mx-2 sm:scroll-px-2 sm:px-2"
@@ -116,8 +123,8 @@ export function PackagePicker({
               featured={isFeatured(p)}
               itemsShown={4}
               priceNote={feeKobo > 0 ? `Today ${naira(feeKobo + Number(p.monthly_amount_kobo))} with registration` : "Today: the first month"}
-              selected={value === p.id}
-              onSelect={() => onChange(p.id)}
+              selected={value.includes(p.id)}
+              onSelect={() => onToggle(p.id)}
               className="w-full lg:translate-y-0"
             />
           </div>
@@ -130,7 +137,7 @@ export function PackagePicker({
             key={p.id}
             className={cn(
               "h-1.5 rounded-full transition-all duration-300",
-              i === index ? "w-5 bg-ink-900" : value === p.id ? "w-1.5 bg-forest-600" : "w-1.5 bg-ink-200",
+              i === index ? cn("w-5", value.includes(p.id) ? "bg-forest-700" : "bg-ink-900") : value.includes(p.id) ? "w-1.5 bg-forest-600" : "w-1.5 bg-ink-200",
             )}
           />
         ))}

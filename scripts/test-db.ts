@@ -684,6 +684,41 @@ async function main() {
     assert.equal((await planOf(id)).status, "completed");
   });
 
+  // the steps startPlansPayment and confirmPayment take, on the database alone
+  await test("different packages can be paid for together, with one registration fee", async () => {
+    await as("postgres");
+    const ngozi = await mkUser("ngozi@example.com", "Ngozi Obi");
+    await as("service_role");
+    type P = { payment_id: string; reference: string; amount_kobo: string; includes_registration: boolean };
+    const plans: { id: string; monthly: number }[] = [];
+    for (const [slug, quantity, monthly] of [["student", 1, STUDENT], ["gold", 2, 2 * 2_250_000], ["bronze", 1, 1_050_000]] as const) {
+      plans.push({ id: (await one<{ id: string }>(`select public.create_enrollment($1, $2, $3, null, $4) as id`, [ngozi, await pkg(slug), portHarcourt, quantity]))!.id, monthly });
+    }
+    const parts: { reference: string; amount: number }[] = [];
+    for (const [i, plan] of plans.entries()) {
+      const p = (await one<P>(`select * from public.prepare_payment($1, $2, 3)`, [plan.id, ngozi]))!;
+      assert.equal(Number(p.amount_kobo), 300_000 + 3 * plan.monthly, "on its own, each plan would ask for the fee");
+      const amount = Number(p.amount_kobo) - (i > 0 ? 300_000 : 0);
+      if (i > 0) {
+        await db.query(`update public.payments set expected_amount_kobo = $2, amount_kobo = $2, includes_registration = false where id = $1`, [p.payment_id, amount]);
+      }
+      parts.push({ reference: p.reference, amount });
+    }
+    assert.equal(parts.reduce((t, p) => t + p.amount, 0), 300_000 + 3 * plans.reduce((t, p) => t + p.monthly, 0));
+    const pay = async (p: (typeof parts)[number]) =>
+      (await one<{ r: Record<string, unknown> }>(`select public.finalize_payment($1, $2) as r`, [p.reference, p.amount]))!.r;
+    for (const p of parts) {
+      const r = await pay(p);
+      assert.deepEqual([r.processed, r.activated, r.months_paid, r.needs_review], [true, true, 3, false]);
+    }
+    for (const p of parts) assert.equal((await pay(p)).processed, false, "confirming again changes nothing");
+    const after = await Promise.all(plans.map((p) => planOf(p.id)));
+    assert.deepEqual(after.map((e) => [e.package_name, e.status]), [["Student", "active"], ["2 × Gold", "active"], ["Bronze", "active"]]);
+    assert.equal(new Set(after.map((e) => e.customer_code)).size, 3, "each plan has its own ID");
+    const fees = await all<{ n: string }>(`select count(*) n from public.payments where user_id = $1 and includes_registration and status = 'success'`, [ngozi]);
+    assert.equal(Number(fees[0].n), 1, "one registration fee");
+  });
+
   await test("the buying list counts every package in a quantity", async () => {
     await as("authenticated", owner);
     const rows = await all<{ item_name: string; unit: string; total_quantity: string; customers: string; breakdown: { per_customer: number; customers: number; quantity: number }[] }>(

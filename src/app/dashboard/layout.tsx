@@ -4,8 +4,10 @@ import { Logo } from "@/components/ui/logo";
 import { DashboardNav, MobileTabBar } from "@/components/dashboard/nav";
 import { LogoutButton } from "@/components/dashboard/logout-button";
 import { UserMenu } from "@/components/dashboard/user-menu";
-import { WhatsAppButton } from "@/components/marketing/whatsapp";
+import { WHATSAPP_HELLO, WhatsAppButton } from "@/components/marketing/whatsapp";
 import { getSession, isRegistered, isStaff } from "@/lib/auth";
+import { getPublicSettings } from "@/lib/data/catalog";
+import { whatsappLink } from "@/lib/format";
 
 export default function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
   return (
@@ -31,11 +33,12 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">{children}</main>
       <Suspense fallback={null}>
         <MemberOnly>
-          <MobileTabBar />
+          <MobileTabs />
         </MemberOnly>
       </Suspense>
       <Suspense fallback={null}>
-        <WhatsAppButton />
+        {/* on a phone, WhatsApp is the Help tab instead */}
+        <WhatsAppButton className="max-md:hidden" />
       </Suspense>
     </div>
   );
@@ -49,6 +52,11 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
 async function MemberOnly({ children }: { children: React.ReactNode }) {
   const session = await getSession("customer");
   return session && !isStaff(session.profile) && isRegistered(session.profile) ? children : null;
+}
+
+async function MobileTabs() {
+  const { whatsapp_number } = await getPublicSettings();
+  return <MobileTabBar helpHref={whatsapp_number ? whatsappLink(whatsapp_number, WHATSAPP_HELLO) : null} />;
 }
 
 async function AccountMenu() {

@@ -15,7 +15,7 @@ import type { PackageWithItems } from "@/types/db";
 
 /**
  * "Show me how": a short animated walk through the package step. A hand slides
- * through the packages, taps one, sets how many, picks the months and
+ * through the packages, taps two, sets how many, picks the months and
  * continues, on a small copy of the real screen with real names and prices.
  *
  * It plays by itself like a story: hold to pause, tap or swipe to move, skip
@@ -51,8 +51,8 @@ type SceneKey = "compare" | "choose" | "quantity" | "months" | "continue";
 
 const SCENES: Record<SceneKey, { length: number; title: string; body: string }> = {
   compare: { length: 5000, title: "Slide to see every package", body: "Swipe left or right, or use the arrows, to compare prices and what's inside." },
-  choose: { length: 3600, title: "Tap the one you like", body: "It turns green when it's yours. You can change it any time before you pay." },
-  quantity: { length: 4800, title: "Choose how many you need", body: "One, three, ten. The food and the price multiply to match." },
+  choose: { length: 6000, title: "Tap the ones you like", body: "One package or several. They turn green when they're yours, and a second tap takes one off." },
+  quantity: { length: 4800, title: "Choose how many of each", body: "One, three, ten. The food and the price multiply to match." },
   months: { length: 5400, title: "Pick your months", body: "Tap 5 to pay for five months, 3 for three, or go for the whole year." },
   continue: { length: 5000, title: "Check your total, then continue", body: "Nothing is charged here. You pay securely with Paystack on the last step." },
 };
@@ -243,7 +243,7 @@ function Player({ packages, feeKobo, showQuantity, onDone }: { packages: Package
             </Button>
           )}
           <Button type="button" size="lg" className="min-w-0 flex-1 px-3" onClick={() => (last ? onDone() : step(1))}>
-            {last ? "Choose my package" : "Next"} <ArrowRight />
+            {last ? "Choose packages" : "Next"} <ArrowRight />
           </Button>
         </div>
       </div>
@@ -255,19 +255,27 @@ function Player({ packages, feeKobo, showQuantity, onDone }: { packages: Package
 
 type Demo = ReturnType<typeof demoFrom>;
 
-/** Real packages and prices. The hand stops on the third, buys three, for three months. */
+/** Real packages and prices. The hand takes three of the third and one of its neighbour, for three months. */
 function demoFrom(packages: PackageWithItems[], feeKobo: number, showQuantity: boolean) {
   const shown = packages.slice(0, 5);
   const stop = Math.min(2, shown.length - 1);
   const pick = shown[stop];
+  // the second package: the next one along, or the one before at the end of the row
+  const second = shown.length < 2 ? null : stop + 1 < shown.length ? stop + 1 : stop - 1;
+  const quantity = showQuantity ? 3 : 1;
+  const unitKobo = Number(pick.monthly_amount_kobo);
+  const extraKobo = second === null ? 0 : Number(shown[second].monthly_amount_kobo);
   const months = contributionSchedule(pick.start_month, Math.min(12, pick.duration_months), pick.due_day).map((m) => formatMonth(m.month, "short"));
   return {
     shown,
     stop,
     pick,
+    second,
     feeKobo,
-    unitKobo: Number(pick.monthly_amount_kobo),
-    quantity: showQuantity ? 3 : 1,
+    unitKobo,
+    extraKobo,
+    quantity,
+    monthlyKobo: unitKobo * quantity + extraKobo,
     months,
     firstMonths: Math.min(5, months.length),
     finalMonths: Math.min(3, months.length),
@@ -345,19 +353,37 @@ function Burst({ x, y }: { x: number; y: number }) {
 const CARD = 172;
 const GAP = 12;
 
-/** Scenes 1 and 2: sliding through the packages, then tapping one. */
+/** Scenes 1 and 2: sliding through the packages, then tapping one, and another. */
 function Cards({ ms, choosing, demo }: { ms: number; choosing: boolean; demo: Demo }) {
-  const { shown, stop } = demo;
-  const pos = choosing ? stop : at(ms, [[0, 0], [1000, Math.min(1, stop)], [2900, stop]]);
-  const selected = choosing && ms >= 1500;
+  const { shown, stop, second } = demo;
+  const other = second ?? stop;
+  const pos = choosing ? at(ms, [[0, stop], [2400, other]]) : at(ms, [[0, 0], [1000, Math.min(1, stop)], [2900, stop]]);
+  const chosen = choosing ? at<number[]>(ms, second === null ? [[0, []], [1400, [stop]]] : [[0, []], [1400, [stop]], [4200, [stop, other]]]) : [];
+  const [from, to] = other >= stop ? [226, 62] : [74, 238]; // which way the row slides for the second one
   const hand: HandPose = choosing
-    ? at<HandPose>(ms, [
-        [0, { x: 250, y: 280, hidden: true }],
-        [300, { x: 152, y: 232, slow: true }],
-        [1350, { x: 152, y: 232, down: true }],
-        [1750, { x: 152, y: 232 }],
-        [2300, { x: 236, y: 262, hidden: true, slow: true }],
-      ])
+    ? at<HandPose>(
+        ms,
+        second === null
+          ? [
+              [0, { x: 250, y: 280, hidden: true }],
+              [300, { x: 152, y: 232, slow: true }],
+              [1250, { x: 152, y: 232, down: true }],
+              [1650, { x: 152, y: 232 }],
+              [2300, { x: 236, y: 262, hidden: true, slow: true }],
+            ]
+          : [
+              [0, { x: 250, y: 280, hidden: true }],
+              [300, { x: 152, y: 232, slow: true }],
+              [1250, { x: 152, y: 232, down: true }],
+              [1600, { x: from, y: 160 }],
+              [2200, { x: from, y: 160, down: true }],
+              [2400, { x: to, y: 168, down: true, slow: true }],
+              [3200, { x: 152, y: 232, slow: true }],
+              [4050, { x: 152, y: 232, down: true }],
+              [4450, { x: 152, y: 232 }],
+              [5000, { x: 236, y: 262, hidden: true, slow: true }],
+            ],
+      )
     : at<HandPose>(ms, [
         [0, { x: 250, y: 150, hidden: true }],
         [250, { x: 236, y: 150 }],
@@ -379,7 +405,7 @@ function Cards({ ms, choosing, demo }: { ms: number; choosing: boolean; demo: De
         >
           {shown.map((p, i) => {
             const front = i === pos;
-            const mine = selected && i === stop;
+            const mine = chosen.includes(i);
             return (
               <div
                 key={p.id}
@@ -420,10 +446,12 @@ function Cards({ ms, choosing, demo }: { ms: number; choosing: boolean; demo: De
                 >
                   {mine ? (
                     <>
-                      <Check className="size-3.5 animate-scale-in" strokeWidth={3.5} /> Selected
+                      <Check className="size-3.5 animate-scale-in" strokeWidth={3.5} /> Added
                     </>
                   ) : (
-                    "Select"
+                    <>
+                      <Plus className="size-3.5" strokeWidth={3} /> Add
+                    </>
                   )}
                 </span>
               </div>
@@ -433,10 +461,10 @@ function Cards({ ms, choosing, demo }: { ms: number; choosing: boolean; demo: De
       </div>
       <div className="absolute inset-x-0 bottom-1 flex justify-center gap-1.5">
         {shown.map((p, i) => (
-          <span key={p.id} className={cn("h-1.5 rounded-full transition-all duration-500", i === pos ? "w-5 bg-leaf-300" : "w-1.5 bg-white/30")} />
+          <span key={p.id} className={cn("h-1.5 rounded-full transition-all duration-500", i === pos ? "w-5 bg-leaf-300" : chosen.includes(i) ? "w-1.5 bg-leaf-300" : "w-1.5 bg-white/30")} />
         ))}
       </div>
-      {selected && <Burst x={146} y={228} />}
+      {chosen.length > 0 && <Burst key={chosen.length} x={146} y={228} />}
       <Hand pose={hand} />
     </>
   );
@@ -498,10 +526,10 @@ function Quantity({ ms, demo }: { ms: number; demo: Demo }) {
 
 /** Scene 4: tapping a month fills everything up to it. */
 function Months({ ms, demo }: { ms: number; demo: Demo }) {
-  const { months, firstMonths, finalMonths, feeKobo, unitKobo, quantity } = demo;
+  const { months, firstMonths, finalMonths, feeKobo, monthlyKobo } = demo;
   const n = at(ms, [[0, 1], [1500, firstMonths], [3400, finalMonths]]);
   const tile = (k: number) => ({ x: 11 + ((k - 1) % 6) * 47 + 23, y: 14 + Math.floor((k - 1) / 6) * 56 + 30 });
-  const total = (m: number) => feeKobo + unitKobo * quantity * m;
+  const total = (m: number) => feeKobo + monthlyKobo * m;
   const hand = at<HandPose>(ms, [
     [0, { x: 250, y: 260, hidden: true }],
     [300, { ...tile(firstMonths), slow: true }],
@@ -561,14 +589,17 @@ const ARRIVING: { photo: FoodPhoto; x: number; y: number; r: number }[] = [
 
 /** Scene 5: the order adds up, Continue, and the food arrives. */
 function Continue({ ms, demo }: { ms: number; demo: Demo }) {
-  const { pick, quantity, finalMonths, feeKobo, unitKobo } = demo;
-  const food = unitKobo * quantity * finalMonths;
+  const { shown, pick, second, quantity, finalMonths, feeKobo, unitKobo, extraKobo, monthlyKobo } = demo;
+  const covering = `${finalMonths} month${finalMonths === 1 ? "" : "s"}`;
   const lines = [
     ...(feeKobo > 0 ? [{ label: "Registration", value: feeKobo }] : []),
-    { label: `${planLabel(pick.name, quantity)} · ${finalMonths} month${finalMonths === 1 ? "" : "s"}`, value: food },
+    { label: `${planLabel(pick.name, quantity)} · ${covering}`, value: unitKobo * quantity * finalMonths },
+    ...(second === null ? [] : [{ label: `${shown[second].name} · ${covering}`, value: extraKobo * finalMonths }]),
   ];
+  // the card grows by a line for each package; its button moves with it
+  const extraLines = lines.length - 2;
   const done = ms >= 2900;
-  const button = { x: 152, y: 210 };
+  const button = { x: 152, y: 210 + extraLines * 13 };
   const hand = at<HandPose>(ms, [
     [0, { x: 270, y: 280, hidden: true }],
     [1500, { ...button, slow: true }],
@@ -592,16 +623,17 @@ function Continue({ ms, demo }: { ms: number; demo: Demo }) {
       {/* steps back around its button once tapped, to make room for the food */}
       <div
         className={cn(
-          "absolute inset-x-[22px] top-[34px] origin-[130px_176px] rounded-[1.25rem] bg-white px-4 pb-4 pt-4 text-ink-950 shadow-[0_24px_48px_-20px_rgb(0_0_0/0.7)] transition-transform duration-500 ease-[cubic-bezier(0.34,1.4,0.5,1)]",
+          "absolute inset-x-[22px] rounded-[1.25rem] bg-white px-4 pb-4 pt-4 text-ink-950 shadow-[0_24px_48px_-20px_rgb(0_0_0/0.7)] transition-transform duration-500 ease-[cubic-bezier(0.34,1.4,0.5,1)]",
           done && "scale-[0.84]",
         )}
+        style={{ top: 34 - extraLines * 13, transformOrigin: `130px ${176 + extraLines * 26}px` }}
       >
         <p className="text-[0.8125rem] font-bold">Your order</p>
-        <div className="mt-2 h-[52px] space-y-2">
+        <div className="mt-2 space-y-2" style={{ height: lines.length * 26 }}>
           {lines.map((l, i) => (
             <p
               key={l.label}
-              className={cn("flex justify-between gap-3 text-[0.8125rem] transition-[opacity,transform] duration-500", ms >= 300 + i * 450 ? "opacity-100" : "translate-y-2 opacity-0")}
+              className={cn("flex justify-between gap-3 text-[0.8125rem] transition-[opacity,transform] duration-500", ms >= 300 + i * 350 ? "opacity-100" : "translate-y-2 opacity-0")}
             >
               <span className="truncate text-ink-500">{l.label}</span>
               <span className="tnum font-semibold">{naira(l.value)}</span>
@@ -610,7 +642,7 @@ function Continue({ ms, demo }: { ms: number; demo: Demo }) {
         </div>
         <div className="mt-2 flex items-baseline justify-between border-t border-line pt-2.5">
           <span className="text-[0.8125rem] font-semibold">Pay today</span>
-          <span className="tnum text-[1.375rem] font-extrabold tracking-[-0.04em]">{naira(rolling(ms, [[0, 0], [1100, feeKobo + food]]))}</span>
+          <span className="tnum text-[1.375rem] font-extrabold tracking-[-0.04em]">{naira(rolling(ms, [[0, 0], [1200, feeKobo + monthlyKobo * finalMonths]]))}</span>
         </div>
         <span className={cn("mt-3 flex h-11 items-center justify-center gap-2 rounded-xl text-[0.9375rem] font-semibold text-cream transition-colors", done ? "bg-forest-500" : "bg-forest-700")}>
           {done ? (
@@ -624,7 +656,7 @@ function Continue({ ms, demo }: { ms: number; demo: Demo }) {
           )}
         </span>
       </div>
-      {done && <Burst x={146} y={206} />}
+      {done && <Burst x={146} y={206 + extraLines * 13} />}
       <Hand pose={hand} />
     </>
   );
