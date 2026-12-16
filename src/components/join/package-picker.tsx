@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { ArrowRight, ChevronLeft, ChevronRight, ShieldCheck } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Play, ShieldCheck } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { PackageCard } from "@/components/marketing/package-card";
 import { FOOD } from "@/lib/food-photos";
@@ -22,6 +22,7 @@ export function PackagePicker({
   onChange,
   feeKobo,
   error,
+  onGuide,
   onSkip,
 }: {
   packages: PackageWithItems[];
@@ -29,6 +30,8 @@ export function PackagePicker({
   onChange: (id: string) => void;
   feeKobo: number;
   error?: string;
+  /** plays the animated walk-through */
+  onGuide?: () => void;
   /** shows a quiet "not now, register only" link */
   onSkip?: () => void;
 }) {
@@ -57,6 +60,18 @@ export function PackagePicker({
 
   return (
     <div>
+      {onGuide && (
+        <button
+          type="button"
+          onClick={onGuide}
+          className="group mb-4 inline-flex items-center gap-2.5 rounded-full border border-line-strong bg-white py-1.5 pl-1.5 pr-4 text-sm font-semibold text-ink-900 outline-none transition hover:border-ink-300 focus-visible:ring-4 focus-visible:ring-forest-500/25"
+        >
+          <span className="flex size-7 items-center justify-center rounded-full bg-forest-700 text-cream transition-transform group-hover:scale-105">
+            <Play className="ml-0.5 size-3 fill-current" />
+          </span>
+          Show me how it works
+        </button>
+      )}
       <div className="flex items-center justify-between gap-3">
         <p className="text-[0.8125rem] text-ink-500">
           <span className="tnum font-semibold text-ink-900">{index + 1}</span> of {packages.length} packages

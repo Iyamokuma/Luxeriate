@@ -36,6 +36,7 @@ import { decemberRule, dueDayText, hasDecemberWithNovember, monthsDueBy, novembe
 import { accountSchema, detailsSchema, fieldErrors } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import type { CollectionPoint, PackageWithItems } from "@/types/db";
+import { PackageGuide, usePackageGuide } from "@/components/join/package-guide";
 import { PackagePicker, PackageQuestion, PackageQuestionDialog } from "@/components/join/package-picker";
 import { checkReferral, registerAndPay, registerMember } from "./actions";
 
@@ -203,6 +204,8 @@ function Wizard({
   });
   const [reached, setReached] = useState(step);
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
+  // the animated walk-through, by itself the first time the packages are shown
+  const guide = usePackageGuide(step === 3 && answer === "yes" && !noPackages);
   const [sameWhatsapp, setSameWhatsapp] = useState(!account?.whatsapp || account.whatsapp === account.phone);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [emailHint, setEmailHint] = useState<string | null>(null);
@@ -576,6 +579,7 @@ function Wizard({
         onYes={wantPackage}
         onNo={skipPackage}
       />
+      <PackageGuide open={guide.open} onOpenChange={guide.setOpen} packages={packages} feeKobo={fee} showQuantity={maxQuantity > 1} />
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-14">
         <div className="min-w-0">
@@ -1034,6 +1038,7 @@ function Wizard({
                     onChange={choose}
                     feeKobo={fee}
                     error={errors.package}
+                    onGuide={guide.show}
                     onSkip={allowRegisterOnly ? skipPackage : undefined}
                   />
                 )}
