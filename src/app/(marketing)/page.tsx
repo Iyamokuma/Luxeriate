@@ -485,8 +485,8 @@ export default async function HomePage() {
                   : `It's a one-time ${naira(fee)} fee paid together with your first month. It's recorded separately from your contributions, so your balance always shows exactly what's going towards your package.`,
               },
               {
-                q: "Can I pay for the whole year at once?",
-                a: "Yes. Pay one month at a time, several months together, or the whole year in a single payment. You choose when you join, and again every time you pay from your dashboard. Each month is marked as paid straight away.",
+                q: "Can I pay for several months, or the whole year, at once?",
+                a: "Yes. Pay for any number of months at a time: one, three, five, or the whole year in a single payment. You choose when you join, and again every time you pay from your dashboard. Each month is marked as paid straight away.",
               },
               ...(severalPackages
                 ? [

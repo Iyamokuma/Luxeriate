@@ -24,6 +24,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Input, NativeSelect } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { PasswordInput } from "@/app/(auth)/auth-form";
+import { MonthsPicker, monthsCovered } from "@/components/ui/months-picker";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { AccountCard } from "@/components/onboarding/account-card";
 import { useCheckout } from "@/components/payments/checkout";
@@ -128,7 +129,7 @@ export function JoinWizard(props: WizardProps) {
  * pays no fee and only picks their package, which can be one they already have.
  *
  * A plan can hold several of its package, and today's payment can cover the
- * first month, every month already due, or the whole year.
+ * first month, any number of months, or the whole year.
  */
 function Wizard({
   packages,
@@ -173,7 +174,6 @@ function Wizard({
   // Joining after the cycle started: the months already due can be paid now.
   // (in November that includes December, which is paid with it)
   const dueNowMonths = pkg ? monthsDueBy(pkg.start_month, pkg.duration_months, pkg.due_day, today) : 0;
-  const catchUpMonths = Math.max(1, dueNowMonths);
   const decemberWithNovember = pkg ? hasDecemberWithNovember(pkg.start_month, pkg.duration_months) : false;
   const chapterLabels = CHAPTERS.map((c, i) => (i === 3 ? (registered ? "Package" : "Add a package") : c.label));
   const [values, setValues] = useState<Values>(() => ({
@@ -235,8 +235,6 @@ function Wizard({
   const delivering = point?.kind === "delivery";
   // "Collect at Port Harcourt", or "Delivery to Lagos", on the card and the review
   const placeLabel = point ? placeText({ name: point.name, kind: point.kind, deliveryState: values.delivery_state }) : null;
-  // one month, the months already due, or the whole year in one go
-  const payOptions = pkg ? [...new Set([1, catchUpMonths, pkg.duration_months])] : [];
   const todayKobo = fee + monthlyKobo * months;
   const remaining = pkg ? pkg.duration_months - months : 0;
   const schedule = useMemo(
@@ -244,6 +242,9 @@ function Wizard({
     [pkg, months, dueNowMonths],
   );
   const lastMonth = schedule[schedule.length - 1]?.month ?? pkg?.start_month;
+  const monthNames = schedule.map((m) => formatMonth(m.month, "short"));
+  // how many months the next payment covers: one, or November and December together
+  const dueTogether = schedule.slice(months).filter((m) => m.due === schedule[months]?.due).length;
   const cardName = planName || "Membership";
   const whatsappValue = sameWhatsapp ? values.phone : values.whatsapp;
 
@@ -484,7 +485,7 @@ function Wizard({
       : !allowRegisterOnly || answer === "yes"
         ? {
             title: "Choose your package.",
-            sub: `Compare the packages, then choose the one that suits your home. Your ${naira(fee)} registration is paid together with the first month, or with the whole year.`,
+            sub: `Compare the packages, then choose the one that suits your home. Your ${naira(fee)} registration is paid together with the first month, or as many months as you like.`,
           }
         : answer === "no"
           ? {
@@ -540,8 +541,12 @@ function Wizard({
             <p className="text-[0.8125rem] text-ink-500">All {pkg.duration_months} months paid at once. Nothing more to pay this year.</p>
           ) : lastMonth && (
             <p className="tnum text-[0.8125rem] text-ink-500">
-              Then {naira(monthlyKobo)} by {dueDayText(pkg.due_day)}
-              {decemberWithNovember ? <>, with November and December paid together by {novemberDueDay(pkg.due_day)} November.</> : <> until {formatMonth(lastMonth)}.</>}
+              {dueTogether === remaining ? (
+                <>Then one last payment of {naira(monthlyKobo * remaining)} by {schedule[months]?.due}.</>
+              ) : (
+                <>Then {naira(monthlyKobo)} by {dueDayText(pkg.due_day)}</>
+              )}
+              {dueTogether === remaining ? null : decemberWithNovember ? <>, with November and December paid together by {novemberDueDay(pkg.due_day)} November.</> : <> until {formatMonth(lastMonth)}.</>}
             </p>
           )
         ) : choice === null ? (
@@ -1102,47 +1107,42 @@ function Wizard({
                         <QuantityStepper value={quantity} onChange={setQuantity} max={maxQuantity} label={`${pkg.name} packages`} className="shrink-0" />
                       </div>
                     )}
-                    {payOptions.length > 1 && (
+                    {pkg.duration_months > 1 && (
                       <div className="border-t border-line px-5 py-4">
-                        <p className="text-sm font-semibold text-ink-800">How much would you like to pay today?</p>
-                        <p className="mt-0.5 text-[0.8125rem] text-ink-500">
-                          {catchUpMonths > 1
-                            ? `This cycle started in ${formatMonth(pkg.start_month)}, so ${catchUpMonths} months are already due.`
-                            : "Pay month by month, or everything in one payment."}
-                        </p>
-                        <div
-                          className={cn("mt-3 grid gap-3", payOptions.length > 2 ? "sm:grid-cols-3" : "sm:grid-cols-2")}
-                          role="radiogroup"
-                          aria-label="Months to pay today"
-                        >
-                          {payOptions.map((m) => (
-                            <button
-                              type="button"
-                              role="radio"
-                              aria-checked={months === m}
-                              key={m}
-                              onClick={() => setMonths(m)}
-                              className={cn(
-                                "rounded-2xl border p-4 text-left transition-all",
-                                months === m ? "border-forest-600 bg-forest-50 ring-4 ring-forest-500/10" : "border-line-strong bg-white hover:border-ink-300",
-                              )}
-                            >
-                              <p className="font-semibold text-ink-900">
-                                {m === 1 ? "First month only" : m === pkg.duration_months ? "The whole year" : `Catch up ${m} months`}
-                              </p>
-                              <p className="tnum mt-1 text-xl font-semibold tracking-[-0.02em] text-ink-900">{naira(fee + monthlyKobo * m)}</p>
-                              <p className="mt-1 text-xs text-ink-500">
-                                {m === pkg.duration_months
-                                  ? `All ${m} months at once. Nothing more to pay.`
-                                  : m > 1
-                                    ? "You'll be fully up to date."
-                                    : catchUpMonths > 1
-                                      ? "Pay the other due months from your dashboard."
-                                      : "Then pay each month from your dashboard."}
-                                {fee > 0 ? " Includes registration." : ""}
-                              </p>
-                            </button>
-                          ))}
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-ink-800">How many months would you like to pay for today?</p>
+                            <p className="mt-0.5 text-[0.8125rem] text-ink-500">
+                              {dueNowMonths > 1
+                                ? `This cycle started in ${formatMonth(pkg.start_month)}, so ${dueNowMonths} months are already due.`
+                                : "Any number you like, from one month to the whole year."}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setMonths(pkg.duration_months)}
+                            disabled={remaining === 0}
+                            className="shrink-0 rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-ink-700 transition hover:border-ink-300 disabled:opacity-40"
+                          >
+                            Whole year
+                          </button>
+                        </div>
+                        <MonthsPicker value={months} onChange={setMonths} months={monthNames} className="mt-3 sm:grid-cols-12" />
+                        <div className="mt-3 flex items-end justify-between gap-4 rounded-2xl bg-sand/70 px-4 py-3" aria-live="polite">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-ink-900">
+                              {plural(months, "month")} · {monthsCovered(monthNames.slice(0, months))}
+                            </p>
+                            <p className="tnum mt-0.5 text-[0.8125rem] text-ink-500">
+                              {remaining === 0
+                                ? "Nothing more to pay this year."
+                                : dueNowMonths > months
+                                  ? `${plural(dueNowMonths - months, "more month")} already due. Pay from your dashboard.`
+                                  : `Next: ${naira(monthlyKobo * dueTogether)} by ${schedule[months]?.due}.`}
+                              {fee > 0 ? ` Includes ${naira(fee)} registration.` : ""}
+                            </p>
+                          </div>
+                          <p className="tnum shrink-0 text-xl font-bold tracking-[-0.02em] text-ink-950">{naira(todayKobo)}</p>
                         </div>
                       </div>
                     )}
