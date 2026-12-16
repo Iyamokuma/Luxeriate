@@ -106,7 +106,7 @@ async function main() {
     assert.equal(rows[11].due_date, "2027-11-30");
   });
 
-  await test("duplicate enrollment on the same package is rejected", async () => {
+  await test("an unfinished sign-up for a package is resumed, not doubled", async () => {
     await assert.rejects(db.query(`select public.create_enrollment($1, $2, $3)`, [funmi, await pkg("diamond-pro"), portHarcourt]), /ALREADY_ENROLLED/);
   });
 
@@ -599,6 +599,125 @@ async function main() {
     assert.equal((await all(`select id from public.contact_messages`)).length, 0, "customers see none");
     await as("authenticated", owner);
     assert.equal((await all(`select id from public.contact_messages`)).length, 1, "the owner sees them");
+  });
+
+  console.log("\nSeveral packages and quantities");
+
+  await as("postgres");
+  const bisi = await mkUser("bisi@example.com", "Bisi Cole");
+  const STUDENT = 850_000;
+  let bisiFive = "";
+  const planOf = async (id: string) =>
+    (await one<{ package_name: string; quantity: number; monthly_amount_kobo: string; savings_return_kobo: string; total_kobo: string; status: string; customer_code: string }>(
+      `select package_name, quantity, monthly_amount_kobo, savings_return_kobo, total_kobo, status, customer_code from public.enrollment_overview where id = $1`, [id]))!;
+
+  await test("5 × Student is one plan at five times the price, savings return and food", async () => {
+    await as("service_role");
+    const unit = (await one<{ monthly_amount_kobo: string; savings_return_kobo: string }>(
+      `select monthly_amount_kobo, savings_return_kobo from public.packages where id = $1`, [await pkg("student")]))!;
+    assert.equal(Number(unit.monthly_amount_kobo), STUDENT);
+    for (const bad of [0, -1, 51]) {
+      await assert.rejects(db.query(`select public.create_enrollment($1, $2, $3, null, $4)`, [bisi, await pkg("student"), portHarcourt, bad]), /INVALID_QUANTITY/);
+    }
+    bisiFive = (await one<{ id: string }>(`select public.create_enrollment($1, $2, $3, null, 5) as id`, [bisi, await pkg("student"), portHarcourt]))!.id;
+    const e = await planOf(bisiFive);
+    assert.equal(e.package_name, "5 × Student");
+    assert.equal(e.quantity, 5);
+    assert.equal(Number(e.monthly_amount_kobo), 5 * STUDENT);
+    assert.equal(Number(e.savings_return_kobo), 5 * Number(unit.savings_return_kobo));
+    assert.equal(Number(e.total_kobo), 12 * 5 * STUDENT);
+    const inst = await all<{ amount_kobo: string; due_date: string }>(`select amount_kobo, due_date::text from public.installments where enrollment_id = $1 order by month_index`, [bisiFive]);
+    assert.equal(inst.length, 12);
+    assert.ok(inst.every((i) => Number(i.amount_kobo) === 5 * STUDENT));
+    assert.deepEqual([inst[1].due_date, inst[11].due_date], ["2027-02-28", "2027-11-30"]);
+  });
+
+  await test("the quantity can change until the first payment, then it is fixed", async () => {
+    await assert.rejects(db.query(`select public.set_enrollment_quantity($1, $2, 2)`, [bisiFive, tunde]), /ENROLLMENT_NOT_FOUND/);
+    await db.query(`select public.set_enrollment_quantity($1, $2, 3)`, [bisiFive, bisi]);
+    const three = await planOf(bisiFive);
+    assert.deepEqual([three.package_name, Number(three.monthly_amount_kobo)], ["3 × Student", 3 * STUDENT]);
+    await db.query(`select public.set_enrollment_quantity($1, $2, 5)`, [bisiFive, bisi]);
+
+    const p = await one<{ reference: string; amount_kobo: string }>(`select * from public.prepare_payment($1, $2, 1)`, [bisiFive, bisi]);
+    assert.equal(Number(p!.amount_kobo), 300_000 + 5 * STUDENT, "one registration fee, five first months");
+    const r = (await one<{ r: Record<string, unknown> }>(`select public.finalize_payment($1, $2) as r`, [p!.reference, p!.amount_kobo]))!.r;
+    assert.equal(r.package_name, "5 × Student", "the receipt and emails name the quantity");
+    assert.equal(r.months_paid, 1);
+    assert.equal(Number(r.balance_kobo), 11 * 5 * STUDENT);
+    assert.equal(r.needs_review, false);
+    await assert.rejects(db.query(`select public.set_enrollment_quantity($1, $2, 1)`, [bisiFive, bisi]), /QUANTITY_LOCKED/);
+  });
+
+  let bisiGold = "";
+  await test("a customer can hold several packages, and the same one twice, for one registration fee", async () => {
+    bisiGold = (await one<{ id: string }>(`select public.create_enrollment($1, $2, $3) as id`, [bisi, await pkg("gold"), portHarcourt]))!.id;
+    const again = (await one<{ id: string }>(`select public.create_enrollment($1, $2, $3) as id`, [bisi, await pkg("student"), portHarcourt]))!.id;
+    await assert.rejects(db.query(`select public.create_enrollment($1, $2, $3)`, [bisi, await pkg("student"), portHarcourt]), /ALREADY_ENROLLED/);
+    const codes = new Set<string>();
+    for (const [id, monthly] of [[bisiGold, 2_250_000], [again, STUDENT]] as const) {
+      const p = await one<{ reference: string; amount_kobo: string; includes_registration: boolean }>(`select * from public.prepare_payment($1, $2, 1)`, [id, bisi]);
+      assert.equal(Number(p!.amount_kobo), monthly, "no second registration fee");
+      await db.query(`select public.finalize_payment($1, $2)`, [p!.reference, p!.amount_kobo]);
+      codes.add((await planOf(id)).customer_code);
+    }
+    codes.add((await planOf(bisiFive)).customer_code);
+    assert.equal(codes.size, 3, "each plan has its own ID");
+    await as("authenticated", bisi);
+    const mine = await all<{ package_name: string }>(`select package_name from public.enrollment_overview order by created_at`);
+    assert.deepEqual(mine.map((m) => m.package_name), ["5 × Student", "Gold", "Student"]);
+    const named = await all<{ package_name: string }>(`select distinct package_name from public.payment_overview order by package_name`);
+    assert.deepEqual(named.map((m) => m.package_name), ["5 × Student", "Gold", "Student"]);
+    await as("service_role");
+  });
+
+  await test("the whole year can be paid at once, from the first payment", async () => {
+    await as("postgres");
+    const dele = await mkUser("dele@example.com", "Dele Sho");
+    await as("service_role");
+    const id = (await one<{ id: string }>(`select public.create_enrollment($1, $2, $3, null, 2) as id`, [dele, await pkg("student"), portHarcourt]))!.id;
+    const p = await one<{ reference: string; amount_kobo: string; months: number }>(`select * from public.prepare_payment($1, $2, 12)`, [id, dele]);
+    assert.equal(Number(p!.months), 12);
+    assert.equal(Number(p!.amount_kobo), 300_000 + 12 * 2 * STUDENT);
+    const r = (await one<{ r: Record<string, unknown> }>(`select public.finalize_payment($1, $2) as r`, [p!.reference, p!.amount_kobo]))!.r;
+    assert.deepEqual([r.activated, r.completed, r.months_paid, Number(r.balance_kobo), r.needs_review], [true, true, 12, 0, false]);
+    assert.equal((await planOf(id)).status, "completed");
+  });
+
+  await test("the buying list counts every package in a quantity", async () => {
+    await as("authenticated", owner);
+    const rows = await all<{ item_name: string; unit: string; total_quantity: string; customers: string; breakdown: { per_customer: number; customers: number; quantity: number }[] }>(
+      `select * from public.procurement_totals(2027, array['active','completed']::public.enrollment_status[], $1::uuid)`, [await pkg("student")]);
+    const plans = await one<{ n: string }>(
+      `select sum(quantity) n from public.enrollments where package_id = $1 and status in ('active','completed')`, [await pkg("student")]);
+    assert.ok(Number(plans!.n) >= 8, "5 + 1 for Bisi and 2 for Dele at least");
+    for (const r of rows) {
+      const b = r.breakdown[0];
+      assert.equal(Number(r.customers), Number(plans!.n));
+      assert.equal(Number(b.per_customer) * Number(b.customers), Number(r.total_quantity), r.item_name);
+    }
+    await as("service_role");
+  });
+
+  await test("changing package keeps the quantity and reconciles at the multiplied price", async () => {
+    // one month of 5 × Student paid; 5 × Bronze costs more, so it's held as credit
+    const r = (await one<{ r: Record<string, unknown> }>(`select public.change_enrollment_package($1, $2, $3) as r`, [bisiFive, bisi, await pkg("bronze")]))!.r;
+    assert.equal(r.to_package, "5 × Bronze");
+    assert.equal(r.direction, "upgrade");
+    assert.equal(Number(r.months_covered), 0);
+    assert.equal(Number(r.credit_kobo), 5 * STUDENT);
+    const e = await planOf(bisiFive);
+    assert.deepEqual([e.package_name, e.quantity, Number(e.monthly_amount_kobo)], ["5 × Bronze", 5, 5 * 1_050_000]);
+    // and it can land on a package the customer already has
+    const g = (await one<{ r: Record<string, unknown> }>(`select public.change_enrollment_package($1, $2, $3) as r`, [bisiGold, bisi, await pkg("student")]))!.r;
+    assert.equal(g.to_package, "Student");
+  });
+
+  await test("customers can't set quantities through the API directly", async () => {
+    await as("authenticated", bisi);
+    await assert.rejects(db.query(`select public.set_enrollment_quantity($1, $2, 1)`, [bisiFive, bisi]), /permission denied/);
+    await assert.rejects(db.query(`update public.enrollments set quantity = 1 where id = $1`, [bisiFive]), /permission denied/);
+    await assert.rejects(db.query(`select public.create_enrollment($1, $2, $3, null, 5)`, [bisi, await pkg("gold"), portHarcourt]), /permission denied/);
   });
 
   console.log(`\n\x1b[32m${passed} database tests passed.\x1b[0m\n`);

@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createPublicClient } from "@/lib/supabase/public";
 import { getSession, isStaff } from "@/lib/auth";
 import { startPayment, startRegistrationPayment, type StartPaymentResult } from "@/lib/payments";
-import { membershipReady } from "@/lib/db-features";
+import { maxPlanQuantity, membershipReady } from "@/lib/db-features";
 import { accountSchema, detailsSchema, fieldErrors, normalisePhone, termsSchema } from "@/lib/validation";
 import type { CollectionPoint } from "@/types/db";
 
@@ -26,6 +26,7 @@ const ENROLL_ERRORS: Record<string, { message: string; step?: number; field?: st
   PACKAGE_NOT_FOUND: { message: "We couldn't find that package." },
   COLLECTION_POINT_INVALID: { message: "Please choose a collection point.", step: 0, field: "collection_point_id" },
   REFERRAL_INVALID: { message: "That referral code isn't valid.", step: 0, field: "referral_code" },
+  INVALID_QUANTITY: { message: "Please choose how many of this package you'd like.", step: 3 },
 };
 
 /**
@@ -54,8 +55,15 @@ export async function registerAndPay(input: {
   account?: { password: string; confirm_password: string };
   acceptTerms: boolean;
   months: number;
+  /** how many of the package, as one plan */
+  quantity?: number;
 }): Promise<RegisterResult> {
   const session = await getSession("customer");
+  const quantity = input.quantity ?? 1;
+  const maxQuantity = await maxPlanQuantity();
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > maxQuantity) {
+    return { ok: false, error: ENROLL_ERRORS.INVALID_QUANTITY.message, step: 3 };
+  }
 
   const details = detailsSchema.safeParse(
     session ? { ...input.details, email: session.email } : input.details,
@@ -123,6 +131,8 @@ export async function registerAndPay(input: {
     p_package_id: input.packageId,
     p_collection_point_id: d.collection_point_id,
     p_referral_code: d.referral_code ?? null,
+    // the argument exists only once the database supports quantities
+    ...(maxQuantity > 1 ? { p_quantity: quantity } : {}),
   });
 
   if (enrollError) {
@@ -133,10 +143,18 @@ export async function registerAndPay(input: {
         .select("id, status")
         .eq("user_id", userId)
         .eq("package_id", input.packageId)
-        .neq("status", "cancelled")
-        .single();
-      if (existing?.status !== "pending_payment") {
+        .eq("status", "pending_payment")
+        .maybeSingle();
+      if (!existing) {
         return { ok: false, error: "You're already on this package. Visit your dashboard to make payments." };
+      }
+      if (maxQuantity > 1) {
+        // they may have come back for a different number of them
+        const { error } = await admin.rpc("set_enrollment_quantity", { p_enrollment_id: existing.id, p_user_id: userId, p_quantity: quantity });
+        if (error) {
+          console.error("[join] quantity not saved", error);
+          return { ok: false, error: "We couldn't update how many you'd like. Please try again.", step: 3 };
+        }
       }
       enrollmentId = existing.id;
     } else {

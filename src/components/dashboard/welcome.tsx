@@ -23,10 +23,23 @@ type Account = {
   place: string | null;
   lastMonth: string;
   siteUrl: string;
+  /** set when the customer has several plans: the one on screen */
+  planId: string | null;
+  /** another plan for someone whose account is already open */
+  addition: boolean;
 };
 
-/** Opens the account with a short, warm welcome, and confirms payments after checkout. */
+/**
+ * Opens the account with a short, warm welcome, and confirms payments after
+ * checkout. Each payment starts it afresh: the dashboard stays in place while
+ * a customer pays again or comes back from adding another package.
+ */
 export function PaymentFeedback({ account }: { account: Account }) {
+  const params = useSearchParams();
+  return <Feedback key={params.get("paid") ?? params.get("payment") ?? ""} account={account} />;
+}
+
+function Feedback({ account }: { account: Account }) {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -44,6 +57,7 @@ export function PaymentFeedback({ account }: { account: Account }) {
     if (paid || pendingPayment === "failed" || pendingPayment === "abandoned" || pendingPayment === "error" || params.get("password")) {
       const next = new URLSearchParams(params);
       ["paid", "payment", "password"].forEach((k) => next.delete(k));
+      if (account.planId) next.set("e", account.planId);
       if (!welcome && !completed) router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false });
     }
     // run once on arrival
@@ -64,7 +78,7 @@ export function PaymentFeedback({ account }: { account: Account }) {
 
   const close = () => {
     setOpen(false);
-    router.replace(pathname, { scroll: false });
+    router.replace(account.planId ? `${pathname}?e=${account.planId}` : pathname, { scroll: false });
   };
 
   const a = account;
@@ -82,7 +96,7 @@ export function PaymentFeedback({ account }: { account: Account }) {
             </span>
             <DialogTitle className="mt-6 text-3xl text-cream">Every month is paid!</DialogTitle>
             <DialogDescription className="mt-2 text-ink-300">
-              Congratulations, {a.name}. We&apos;ll let you know as your package is prepared.
+              Congratulations, {a.name}. {a.packageName} is fully paid, and we&apos;ll let you know as it&apos;s prepared.
             </DialogDescription>
             <Button variant="leaf" size="lg" className="mt-8" onClick={close}>
               Back to my account
@@ -109,9 +123,11 @@ export function PaymentFeedback({ account }: { account: Account }) {
                 <p className="inline-flex items-center gap-1.5 rounded-full bg-leaf-300/15 px-2.5 py-1 text-xs font-semibold text-leaf-200">
                   <Check className="size-3" strokeWidth={3} /> Payment confirmed
                 </p>
-                <DialogTitle className="mt-3 text-[1.75rem] leading-tight text-cream">Your account is open, {a.name}.</DialogTitle>
+                <DialogTitle className="mt-3 text-[1.75rem] leading-tight text-cream">
+                  {a.addition ? `${a.packageName} is added, ${a.name}.` : `Your account is open, ${a.name}.`}
+                </DialogTitle>
                 <DialogDescription className="mt-1.5 text-sm text-ink-300">
-                  Your receipt and login details are on their way to your email.
+                  {a.addition ? "It has its own payments and customer ID. Your receipt is on its way to your email." : "Your receipt and login details are on their way to your email."}
                 </DialogDescription>
               </div>
             </div>

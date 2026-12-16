@@ -8,7 +8,7 @@ import { HeroCollage, MarketBand, PantryStrip } from "@/components/marketing/foo
 import { PantryStage } from "@/components/three/pantry-stage";
 import { FOOD } from "@/lib/food-photos";
 import { getCatalog, getCollectionPoints, getPublicSettings, splitPoints } from "@/lib/data/catalog";
-import { membershipReadyForSite } from "@/lib/db-features";
+import { membershipReadyForSite, severalPackagesForSite } from "@/lib/db-features";
 import { monthName, naira, nairaShort, whatsappLink } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { novemberDueDay, paymentSlots, slotLabel } from "@/lib/schedule";
@@ -71,11 +71,12 @@ function addMonths(iso: string, n: number) {
 }
 
 export default async function HomePage() {
-  const [{ year, packages }, points, settings, regOnly] = await Promise.all([
+  const [{ year, packages }, points, settings, regOnly, severalPackages] = await Promise.all([
     getCatalog(),
     getCollectionPoints(),
     getPublicSettings(),
     membershipReadyForSite(),
+    severalPackagesForSite(),
   ]);
   // "Port Harcourt or Benin City", plus nationwide delivery when it's on
   const { hubs, delivery } = splitPoints(points);
@@ -484,9 +485,17 @@ export default async function HomePage() {
                   : `It's a one-time ${naira(fee)} fee paid together with your first month. It's recorded separately from your contributions, so your balance always shows exactly what's going towards your package.`,
               },
               {
-                q: "Can I pay for more than one month at once?",
-                a: "Yes. From your dashboard you can pay ahead for as many months as you like, and each month is marked as paid straight away.",
+                q: "Can I pay for the whole year at once?",
+                a: "Yes. Pay one month at a time, several months together, or the whole year in a single payment. You choose when you join, and again every time you pay from your dashboard. Each month is marked as paid straight away.",
               },
+              ...(severalPackages
+                ? [
+                    {
+                      q: "Can I take more than one package?",
+                      a: "Yes. Join as many different packages as you like, and take more than one of the same package: five Student packages, for example. Your monthly payment, your food and any savings return are multiplied to match. You pay the registration fee only once.",
+                    },
+                  ]
+                : []),
               {
                 q: "What is a savings return?",
                 a: "Some packages include a savings return: a cash amount paid back to you after you complete all your contributions. It's always shown on its own, separate from the food items.",

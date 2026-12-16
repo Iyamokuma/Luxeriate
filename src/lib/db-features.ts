@@ -49,3 +49,28 @@ export const packageChangeReady = cache(async (): Promise<boolean> => {
     return false;
   }
 });
+
+/**
+ * The most of one package a single plan can hold, from migration
+ * 20261215000100 (plan quantities, and any number of plans per customer).
+ * Until the database has it, the answer is 1: the quantity picker stays hidden
+ * and a package the customer already has can't be picked again.
+ */
+async function probeMaxQuantity(): Promise<number> {
+  try {
+    const { data, error } = await createAdminClient().rpc("max_plan_quantity");
+    return error ? 1 : Math.max(1, Number(data) || 1);
+  } catch {
+    return 1;
+  }
+}
+
+export const maxPlanQuantity = cache(probeMaxQuantity);
+
+/** For the prerendered public pages: refreshed with the package catalogue. */
+export async function severalPackagesForSite(): Promise<boolean> {
+  "use cache";
+  cacheTag("packages");
+  cacheLife("hours");
+  return (await probeMaxQuantity()) > 1;
+}

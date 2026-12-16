@@ -109,6 +109,7 @@ async function Finish({ searchParams }: { searchParams: PageProps<"/registration
                 enrollmentId={plan.id}
                 monthlyKobo={plan.monthly_amount_kobo}
                 remainingMonths={Math.max(1, unpaid.length)}
+                durationMonths={plan.duration_months}
                 registrationKobo={planReg}
                 creditKobo={plan.credit_kobo}
                 nextMonths={unpaid.map((i) => formatMonth(i.period_month, "short"))}

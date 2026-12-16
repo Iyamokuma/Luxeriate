@@ -10,6 +10,7 @@ export async function GET(request: NextRequest) {
   if (r.ok && r.status === "success") {
     dest.searchParams.set("paid", reference);
     if (r.result?.activated) dest.searchParams.set("welcome", "1");
+    if (r.result?.completed) dest.searchParams.set("completed", "1");
   } else if (r.ok) {
     dest.searchParams.set("payment", r.status);
   } else {

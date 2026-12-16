@@ -6,8 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getSession, isStaff } from "@/lib/auth";
 import { getCatalog, getCollectionPoints, getPackageBySlug, getPublicSettings } from "@/lib/data/catalog";
-import { membershipReady } from "@/lib/db-features";
+import { maxPlanQuantity, membershipReady } from "@/lib/db-features";
 import { lagosToday } from "@/lib/format";
+import { planLabel } from "@/lib/plan";
+import type { EnrollmentOverview } from "@/types/db";
 import { accountFromSession } from "./account";
 import { JoinWizard } from "./wizard";
 
@@ -16,13 +18,14 @@ import { JoinWizard } from "./wizard";
  * pre-selects a package (arriving from its page); it can still be changed.
  */
 export async function JoinFlow({ slug }: { slug?: string }) {
-  const [{ year, packages }, points, session, ready, settings, linked] = await Promise.all([
+  const [{ year, packages }, points, session, ready, settings, linked, maxQuantity] = await Promise.all([
     getCatalog(),
     getCollectionPoints(),
     getSession("customer"),
     membershipReady(),
     getPublicSettings(),
     slug ? getPackageBySlug(slug) : Promise.resolve(null),
+    maxPlanQuantity(),
   ]);
   if (slug && !linked) notFound();
 
@@ -45,15 +48,33 @@ export async function JoinFlow({ slug }: { slug?: string }) {
     );
   }
 
-  // A registered customer pays no fee again and must pick a package; packages
-  // they're already on (beyond an unfinished sign-up) are left out.
+  // A registered customer pays no fee again and must pick a package. It can be
+  // one they already have: that adds another plan. (Before the database allows
+  // it, packages they're on are left out.)
   const registered = ready && Boolean(session?.profile.registration_paid_at);
+  const account = accountFromSession(session);
+  const owned: Record<string, string[]> = {};
   let open = packages.filter((p) => p.is_open);
   if (session) {
-    const { data: mine } = await session.supabase.from("enrollments").select("package_id, status").neq("status", "cancelled");
-    const taken = new Set((mine ?? []).filter((e) => e.status !== "pending_payment").map((e) => e.package_id as string));
-    open = open.filter((p) => !taken.has(p.id));
-    if (linked && taken.has(linked.id)) {
+    const { data } = await session.supabase
+      .from("enrollments")
+      .select("*")
+      .eq("user_id", session.userId)
+      .neq("status", "cancelled")
+      .order("created_at", { ascending: false });
+    const mine = (data ?? []) as Pick<EnrollmentOverview, "package_id" | "status" | "collection_point_id" | "delivery_state" | "quantity">[];
+    // a new plan goes to the same place as the last one, unless they change it
+    if (account && !account.preferred_collection_point_id && mine[0]) {
+      account.preferred_collection_point_id = mine[0].collection_point_id;
+      account.preferred_delivery_state = mine[0].delivery_state ?? null;
+    }
+    for (const e of mine) {
+      const name = packages.find((p) => p.id === e.package_id)?.name;
+      if (name && e.status !== "pending_payment") (owned[e.package_id] ??= []).push(planLabel(name, e.quantity));
+    }
+    const severalAllowed = maxQuantity > 1;
+    if (!severalAllowed) open = open.filter((p) => !owned[p.id]);
+    if (linked && owned[linked.id] && !severalAllowed) {
       return (
         <Notice title={`You're already on ${linked.name}`} body="Make your payments from your dashboard, or choose a different package to add.">
           <div className="flex flex-wrap justify-center gap-3">
@@ -87,10 +108,12 @@ export async function JoinFlow({ slug }: { slug?: string }) {
       initialPackageId={linked?.id ?? null}
       allowRegisterOnly={ready && !registered && fee > 0}
       points={points}
-      account={accountFromSession(session)}
+      account={account}
       registrationFeeKobo={fee}
       cycleYear={year ?? new Date().getFullYear() + 1}
       today={lagosToday()}
+      maxQuantity={maxQuantity}
+      owned={owned}
     />
   );
 }

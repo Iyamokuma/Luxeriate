@@ -10,11 +10,12 @@ import type { EnrollmentOverview, PackageItem } from "@/types/db";
 export function Basket({ e, items, lastMonth }: { e: EnrollmentOverview; items: PackageItem[]; lastMonth: string }) {
   const done = e.status === "completed";
   const half = Math.ceil(items.length / 2);
+  const quantity = e.quantity ?? 1;
   return (
     <section id="package" className="card scroll-mt-24 overflow-hidden">
       <div className="flex flex-wrap items-start justify-between gap-3 p-5 pb-0 sm:p-6 sm:pb-0">
         <div className="min-w-0">
-          <h3 className="text-lg font-semibold text-ink-900">Your {e.package_name} package</h3>
+          <h3 className="text-lg font-semibold text-ink-900">Your {e.package_name} package{quantity > 1 ? "s" : ""}</h3>
           <p className="mt-0.5 text-sm text-ink-500">
             {done ? "Every month is paid. We'll email you at every step until collection." : `Packed for you once every month is paid, after ${formatMonth(lastMonth)}.`}
           </p>
@@ -31,7 +32,7 @@ export function Basket({ e, items, lastMonth }: { e: EnrollmentOverview; items: 
       {items.length > 0 && (
         <div className="mt-7 border-t border-line bg-[linear-gradient(180deg,var(--color-sand)_0%,transparent_100%)] px-5 py-6 sm:px-6">
           <p className="flex items-center gap-2 font-mono text-[0.625rem] font-medium uppercase tracking-[0.16em] text-ink-400">
-            <PackageOpen className="size-3.5" /> In your box · {items.length} items
+            <PackageOpen className="size-3.5" /> {quantity > 1 ? `In your ${quantity} boxes, added up` : "In your box"} · {items.length} items
           </p>
           <div className="mt-4 grid gap-x-10 gap-y-2.5 sm:grid-cols-2">
             {[items.slice(0, half), items.slice(half)].map((col, k) => (
@@ -41,7 +42,7 @@ export function Basket({ e, items, lastMonth }: { e: EnrollmentOverview; items: 
                     <span className="text-ink-800">{i.name}</span>
                     <span className="leader" aria-hidden />
                     <span className="tnum whitespace-nowrap font-mono text-[0.8125rem] font-medium text-ink-900">
-                      {qtyLabel(i.quantity, i.unit)}
+                      {qtyLabel(Number(i.quantity) * quantity, i.unit)}
                     </span>
                   </li>
                 ))}

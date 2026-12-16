@@ -111,6 +111,9 @@ export function DashboardOverview({
           place: placeText({ name: e.collection_point_name, kind: e.collection_point_kind, deliveryState: e.delivery_state }),
           lastMonth,
           siteUrl: env.siteUrl,
+          // with several plans, stay on this one after the message closes
+          planId: enrollments.length > 1 ? e.id : null,
+          addition: enrollments.some((x) => x.id !== e.id && x.status !== "pending_payment"),
         }}
       />
 

@@ -9,10 +9,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardOverview, Greeting } from "@/components/dashboard/overview";
 import { MemberHome } from "@/components/dashboard/member-home";
 import { requireMember, type Session } from "@/lib/auth";
-import { membershipReady, packageChangeReady } from "@/lib/db-features";
+import { maxPlanQuantity, membershipReady, packageChangeReady } from "@/lib/db-features";
 import { getCatalog, getPublicSettings } from "@/lib/data/catalog";
 import { getEnrollmentDetail, getMyEnrollments, pickEnrollment } from "@/lib/data/customer";
 import { firstName, lagosToday } from "@/lib/format";
+import { planLabel } from "@/lib/plan";
 import { monthAt } from "@/lib/schedule";
 import type { ChangeOptions } from "@/components/dashboard/plan-hero";
 import type { EnrollmentOverview } from "@/types/db";
@@ -38,8 +39,15 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/dashboard"
   }
   const session = await requireMember("/dashboard", forward);
 
-  const enrollments = await getMyEnrollments(session);
-  const e = pickEnrollment(enrollments, firstParam(sp.e));
+  const paidRef = firstParam(sp.paid);
+  const [enrollments, justPaid] = await Promise.all([
+    getMyEnrollments(session),
+    // back from paying: show the plan that payment was for
+    paidRef && !firstParam(sp.e)
+      ? session.supabase.from("payment_overview").select("enrollment_id").eq("reference", paidRef).maybeSingle<{ enrollment_id: string | null }>()
+      : Promise.resolve(null),
+  ]);
+  const e = pickEnrollment(enrollments, firstParam(sp.e) ?? justPaid?.data?.enrollment_id);
   const name = firstName(session.profile.full_name);
 
   if (!e) return <NoPackageYet session={session} name={name} />;
@@ -66,8 +74,9 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/dashboard"
 }
 
 /**
- * Packages this plan can move to (terms 8.1–8.2): open packages in the same
- * cycle the customer isn't already on, until six months into the cycle.
+ * Packages this plan can move to (terms 8.1–8.2): the other open packages in
+ * the same cycle, until six months into it. Prices are for the plan's quantity:
+ * 5 × Student moves to 5 × Gold.
  */
 async function changeOptions(e: EnrollmentOverview, enrollments: EnrollmentOverview[]): Promise<ChangeOptions | null> {
   if (e.status !== "active" && e.status !== "pending_payment") return null;
@@ -76,16 +85,18 @@ async function changeOptions(e: EnrollmentOverview, enrollments: EnrollmentOverv
   const closes = monthAt(e.package_start_month, 6);
   if (today >= closes) return null;
   const { packages } = await getCatalog();
-  const taken = new Set(enrollments.map((x) => x.package_id));
+  const quantity = e.quantity ?? 1;
+  // before the database allows several plans of one package, those they have are left out
+  const taken = new Set((await maxPlanQuantity()) > 1 ? [e.package_id] : enrollments.map((x) => x.package_id));
   const choices = packages
     .filter((p) => p.cycle_year === e.cycle_year && p.is_open && !taken.has(p.id))
     .map((p) => ({
       id: p.id,
-      name: p.name,
+      name: planLabel(p.name, quantity),
       tagline: p.tagline,
-      monthly_amount_kobo: Number(p.monthly_amount_kobo),
+      monthly_amount_kobo: Number(p.monthly_amount_kobo) * quantity,
       duration_months: p.duration_months,
-      savings_return_kobo: Number(p.savings_return_kobo),
+      savings_return_kobo: Number(p.savings_return_kobo) * quantity,
       start_month: p.start_month,
       due_day: p.due_day,
       items: p.package_items.length,

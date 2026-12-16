@@ -67,8 +67,8 @@ async function ProcurementContent({ searchParams }: { searchParams: PageProps<"/
         title={selected ? `${selected.name} buying list` : "Procurement"}
         description={
           selected
-            ? `What to buy for every ${selected.name} customer: each item × the number of customers.`
-            : "Every food item added up across all customers and packages. Use it as your buying list."
+            ? `What to buy for every ${selected.name} package: each item × the number of packages. A plan of 5 counts as 5.`
+            : "Every food item added up across every package customers have taken. Use it as your buying list."
         }
         actions={
           <>
@@ -107,7 +107,7 @@ async function ProcurementContent({ searchParams }: { searchParams: PageProps<"/
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat
-          label="Customers counted"
+          label="Plans counted"
           value={number(customers ?? 0)}
           hint={scope.key === "completed" ? "Fully paid" : scope.key === "paid" ? "Started paying monthly" : "Including registration only"}
         />
@@ -142,8 +142,8 @@ async function ProcurementContent({ searchParams }: { searchParams: PageProps<"/
               <THead>
                 <tr>
                   <TH>Item</TH>
-                  <TH className="text-right">Per customer</TH>
-                  <TH className="text-right">Customers</TH>
+                  <TH className="text-right">Per package</TH>
+                  <TH className="text-right">Packages</TH>
                   <TH className="text-right">Total to buy</TH>
                 </tr>
               </THead>
@@ -172,7 +172,7 @@ async function ProcurementContent({ searchParams }: { searchParams: PageProps<"/
                 <tr>
                   <TH>Item</TH>
                   <TH className="text-right">Total to buy</TH>
-                  <TH className="text-right">Customers</TH>
+                  <TH className="text-right">Packages</TH>
                   <TH>By package</TH>
                 </tr>
               </THead>

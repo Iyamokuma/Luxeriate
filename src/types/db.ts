@@ -151,6 +151,8 @@ export interface EnrollmentOverview {
   /** set when the plan is delivered (migration 20261210000100; absent before it) */
   delivery_state?: string | null;
   collection_point_kind?: "pickup" | "delivery";
+  /** how many of the package this plan holds; amounts above are already multiplied (migration 20261215000100; absent before it) */
+  quantity?: number;
 }
 
 export interface InstallmentOverview {
@@ -311,6 +313,7 @@ export interface ProcurementRow {
   item_name: string;
   unit: string;
   total_quantity: number;
+  /** how many packages to fill: a plan of 5 counts as 5 */
   customers: number;
   breakdown: { package: string; customers: number; per_customer: number; quantity: number }[];
 }

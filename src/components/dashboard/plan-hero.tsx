@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowDownRight, Receipt } from "lucide-react";
+import { ArrowDownRight, Plus, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { ChangePackageButton, type PackageChoice } from "@/components/dashboard/change-package";
@@ -49,11 +49,21 @@ export function PlanHero({
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold tracking-[-0.02em] text-ink-900 sm:text-2xl">
+      {/* on a phone the plans get a row of their own, under the greeting and the button */}
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3">
+        <h1 className="mr-auto min-w-0 text-xl font-semibold tracking-[-0.02em] text-ink-900 sm:text-2xl">
           {greeting()}, {name}
         </h1>
-        {enrollments.length > 1 && <PlanSwitcher enrollments={enrollments} current={e.id} />}
+        {enrollments.length > 1 && (
+          <div className="min-w-0 max-w-full max-md:order-last max-md:w-full">
+            <PlanSwitcher enrollments={enrollments} current={e.id} />
+          </div>
+        )}
+        <Button asChild variant="secondary" size="sm" pill>
+          <Link href="/join">
+            <Plus /> Add a package
+          </Link>
+        </Button>
       </div>
 
       {/* the account: balance first, like a bank card */}
@@ -94,6 +104,7 @@ export function PlanHero({
                 enrollmentId={e.id}
                 monthlyKobo={e.monthly_amount_kobo}
                 remainingMonths={unpaid.length}
+                durationMonths={e.duration_months}
                 registrationKobo={regKobo}
                 creditKobo={e.credit_kobo}
                 nextMonths={nextMonths}
@@ -106,6 +117,7 @@ export function PlanHero({
                 enrollmentId={e.id}
                 monthlyKobo={e.monthly_amount_kobo}
                 remainingMonths={unpaid.length}
+                durationMonths={e.duration_months}
                 creditKobo={e.credit_kobo}
                 defaultMonths={s.kind === "late" || s.kind === "due" ? Math.max(1, s.dueNow.length) : 1}
                 nextMonths={nextMonths}
@@ -187,6 +199,8 @@ function nextSub(e: EnrollmentOverview, next?: InstallmentOverview) {
 }
 
 function PlanSwitcher({ enrollments, current }: { enrollments: EnrollmentOverview[]; current: string }) {
+  // two plans with the same name are told apart by the end of their customer ID
+  const twins = (x: EnrollmentOverview) => enrollments.some((y) => y.id !== x.id && y.package_name === x.package_name && y.cycle_year === x.cycle_year);
   return (
     <nav aria-label="Your plans" className="scrollbar-none flex max-w-full gap-1 overflow-x-auto rounded-full bg-sand p-1 ring-1 ring-inset ring-line">
       {enrollments.map((x) => {
@@ -211,7 +225,9 @@ function PlanSwitcher({ enrollments, current }: { enrollments: EnrollmentOvervie
           >
             <span className={cn("size-1.5 rounded-full", dot)} />
             {x.package_name}
-            <span className={cn("font-mono text-[0.6875rem] font-medium", active ? "text-ink-400" : "text-ink-500")}>{x.cycle_year}</span>
+            <span className={cn("font-mono text-[0.6875rem] font-medium", active ? "text-ink-400" : "text-ink-500")}>
+              {twins(x) ? (x.customer_code?.split("-").pop() ?? "new") : x.cycle_year}
+            </span>
           </Link>
         );
       })}

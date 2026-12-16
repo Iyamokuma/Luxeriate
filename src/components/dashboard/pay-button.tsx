@@ -6,12 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCheckout } from "@/components/payments/checkout";
 import { naira } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { startPaymentAction } from "@/app/dashboard/actions";
 
 export function PayButton({
   enrollmentId,
   monthlyKobo,
   remainingMonths,
+  durationMonths,
   registrationKobo = 0,
   creditKobo = 0,
   defaultMonths = 1,
@@ -25,6 +27,8 @@ export function PayButton({
   enrollmentId: string;
   monthlyKobo: number;
   remainingMonths: number;
+  /** the plan's length, to call paying every month "the whole year" */
+  durationMonths?: number;
   /** registration fee still owed (a member's plans have none) */
   registrationKobo?: number;
   creditKobo?: number;
@@ -41,9 +45,17 @@ export function PayButton({
   const [months, setMonths] = useState(Math.max(minMonths, Math.min(defaultMonths, remainingMonths)));
   const [pending, startTransition] = useTransition();
   const { checkout, dialog } = useCheckout();
-  const total = Math.max(100, monthlyKobo * months + registrationKobo - creditKobo);
   const covered = nextMonths.slice(0, months);
   const showStepper = remainingMonths > 1;
+  const owed = (m: number) => Math.max(100, monthlyKobo * m + registrationKobo - creditKobo);
+  const total = owed(months);
+  // the usual choices, one tap each; the stepper covers anything in between
+  const dueMonths = Math.min(defaultMonths, remainingMonths);
+  const quick = [
+    { months: 1, label: "One month" },
+    ...(dueMonths > 1 && dueMonths < remainingMonths ? [{ months: dueMonths, label: `${dueMonths} months due` }] : []),
+    { months: remainingMonths, label: remainingMonths === durationMonths ? "Whole year" : `All ${remainingMonths} left` },
+  ];
 
   const pay = () =>
     startTransition(async () => {
@@ -64,11 +76,31 @@ export function PayButton({
             <DialogTitle>{registrationKobo ? "Activate your account" : "Make a payment"}</DialogTitle>
             <DialogDescription>
               {remainingMonths > 1
-                  ? "Pay for the next month, or pay ahead for several at once."
+                  ? `Pay one month, ${remainingMonths === durationMonths ? "the whole year" : "everything left"} at once, or anything in between.`
                   : "Pay your final month."}
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-5">
+            {showStepper && (
+              <div className={cn("grid gap-2", quick.length > 2 ? "grid-cols-3" : "grid-cols-2")} role="radiogroup" aria-label="How much to pay">
+                {quick.map((q) => (
+                  <button
+                    key={q.months}
+                    type="button"
+                    role="radio"
+                    aria-checked={months === q.months}
+                    onClick={() => setMonths(q.months)}
+                    className={cn(
+                      "min-w-0 rounded-2xl border px-3 py-3 text-left transition-all",
+                      months === q.months ? "border-forest-600 bg-forest-50 ring-4 ring-forest-500/10" : "border-line-strong bg-white hover:border-ink-300",
+                    )}
+                  >
+                    <span className="block truncate text-[0.8125rem] font-semibold text-ink-700">{q.label}</span>
+                    <span className="tnum mt-0.5 block truncate text-[1.0625rem] font-bold tracking-[-0.02em] text-ink-950">{naira(owed(q.months))}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             {showStepper && (
               <div className="flex items-center justify-between rounded-2xl border border-line bg-white p-2">
                 <Button

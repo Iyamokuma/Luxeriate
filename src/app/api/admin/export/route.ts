@@ -224,7 +224,7 @@ export async function GET(request: NextRequest) {
           subtitle,
           stats: [
             { label: "Items", value: rows.length },
-            { label: "Packages", value: new Set(rows.flatMap((r) => r.breakdown.map((b) => b.package))).size },
+            { label: "Package types", value: new Set(rows.flatMap((r) => r.breakdown.map((b) => b.package))).size },
           ],
           sections: [
             {
@@ -233,7 +233,7 @@ export async function GET(request: NextRequest) {
                 { label: "Item", width: 3 },
                 { label: "Total", width: 1.4, align: "right" },
                 { label: "Unit", width: 1 },
-                { label: "Customers", width: 1, align: "right" },
+                { label: "Packages", width: 1, align: "right" },
                 { label: "By package", width: 4 },
               ],
               rows: rows.map((r) => [
@@ -257,7 +257,7 @@ export async function GET(request: NextRequest) {
           { header: "Item", key: "item_name", width: 26 },
           { header: "Total quantity", key: "total_quantity", format: "number", width: 15 },
           { header: "Unit", key: "unit", width: 10 },
-          { header: "Customers", key: "customers", format: "number", width: 11 },
+          { header: "Packages", key: "customers", format: "number", width: 11 },
           ...packages.map((p) => ({ header: p, key: `p:${p}`, format: "number" as const, width: Math.max(12, p.length + 2) })),
         ],
         rows: rows.map((r) => ({
