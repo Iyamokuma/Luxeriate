@@ -572,6 +572,14 @@ async function main() {
     await db.query(`update public.app_settings set registration_fee_kobo = 300000 where id = 1`);
   });
 
+  await test("both welcome emails invite members to the WhatsApp group, once", async () => {
+    await as("postgres");
+    const rows = await all<{ key: string; body: string }>(`select key, body from public.email_templates where body like '%chat.whatsapp.com/%' order by key`);
+    assert.deepEqual(rows.map((r) => r.key), ["member_welcome", "welcome"]);
+    for (const r of rows) assert.equal(r.body.match(/\n\n\[\[Join the WhatsApp group\|https:\/\/chat\.whatsapp\.com\/[^\]\s]+\]\]\n\n/g)?.length, 1, r.key);
+    await as("service_role");
+  });
+
   await test("nationwide delivery names the customer's state on the plan", async () => {
     await as("postgres");
     const ngozi = await mkUser("ngozi@example.com", "Ngozi Eze");

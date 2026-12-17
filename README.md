@@ -139,7 +139,7 @@ Every demo account uses an `@luxuriate.test` address and shares one password, ge
 - **Resend (recommended):** add and verify the sending domain in Resend, set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and `EMAIL_FROM`.
 - **SMTP:** set `EMAIL_PROVIDER=smtp` and `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` (works with Zoho, Google Workspace, etc.).
 
-Every email's wording can be edited in **Admin → Emails**, with a live preview and "send me a test". All deliveries are recorded in the delivery log.
+Every email's wording can be edited in **Admin → Emails**, with a live preview and "send me a test". All deliveries are recorded in the delivery log. Both welcome emails (joining with a package, and registering only) carry a button to the members' WhatsApp group; if the group's link is ever reset, change it in both.
 
 ## 6. Daily reminders
 
