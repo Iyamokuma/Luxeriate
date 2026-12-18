@@ -11,7 +11,7 @@ export default function JoinLayout({ children }: LayoutProps<"/join">) {
           <Link href="/" aria-label="Home">
             <Logo />
           </Link>
-          <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-500 sm:text-sm">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-500 max-[359px]:hidden sm:text-sm">
             <Lock className="size-3.5 text-forest-600" /> Opening your account
           </p>
         </div>

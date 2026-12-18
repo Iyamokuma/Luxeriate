@@ -126,6 +126,15 @@ export default async function HomePage() {
                   </PackagesButton>
                 )}
               </div>
+              {regOnly && (
+                <p className="mt-4 animate-fade-up text-[0.9375rem] text-ink-600 [animation-delay:280ms]">
+                  Not ready to choose?{" "}
+                  <Link href="/join/register" className="font-semibold text-forest-700 underline decoration-forest-300 underline-offset-4 hover:decoration-forest-700">
+                    Register for {naira(fee)}
+                  </Link>{" "}
+                  and join a package later.
+                </p>
+              )}
               {packages.length > 0 && (
                 <dl className="mt-14 grid max-w-[27rem] animate-fade-up grid-cols-3 gap-6 [animation-delay:320ms]">
                   {[

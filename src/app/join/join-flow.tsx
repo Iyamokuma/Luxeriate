@@ -1,6 +1,6 @@
 import "server-only";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,7 +17,7 @@ import { JoinWizard } from "./wizard";
  * Join us: registration, with a package as an optional add-on. `slug`
  * pre-selects a package (arriving from its page); it can still be changed.
  */
-export async function JoinFlow({ slug }: { slug?: string }) {
+export async function JoinFlow({ slug, start }: { slug?: string; start?: "register" }) {
   const [{ year, packages }, points, session, ready, settings, linked, maxQuantity] = await Promise.all([
     getCatalog(),
     getCollectionPoints(),
@@ -52,6 +52,8 @@ export async function JoinFlow({ slug }: { slug?: string }) {
   // one they already have: that adds another plan. (Before the database allows
   // it, packages they're on are left out.)
   const registered = ready && Boolean(session?.profile.registration_paid_at);
+  // "Register only" is for someone who hasn't registered yet
+  if (start === "register" && registered) redirect("/dashboard");
   const account = accountFromSession(session);
   const owned: Record<string, string[]> = {};
   let open = packages.filter((p) => p.is_open);
@@ -106,6 +108,7 @@ export async function JoinFlow({ slug }: { slug?: string }) {
     <JoinWizard
       packages={open}
       initialPackageId={linked?.id ?? null}
+      start={start}
       allowRegisterOnly={ready && !registered && fee > 0}
       points={points}
       account={account}

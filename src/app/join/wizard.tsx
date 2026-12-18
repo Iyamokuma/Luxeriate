@@ -63,7 +63,7 @@ type Account =
   | null;
 
 const CHAPTERS = [
-  { label: "You", fields: ["full_name", "email", "phone", "whatsapp"], minutes: 1 },
+  { label: "You", fields: ["path", "full_name", "email", "phone", "whatsapp"], minutes: 1 },
   { label: "Home", fields: ["address", "state", "lga", "collection_point_id", "delivery_state"], minutes: 1 },
   { label: "Your circle", fields: ["emergency_contact_name", "emergency_contact_phone", "referral_code"], minutes: 0.5 },
   { label: "Package", fields: ["package"], minutes: 0.5 },
@@ -80,6 +80,8 @@ type WizardProps = {
   packages: PackageWithItems[];
   /** pre-selected when arriving from a package's page */
   initialPackageId?: string | null;
+  /** "register": arrived from a "register only" link, so that choice starts selected */
+  start?: "register";
   /** offer "register only" (needs the database to support it, and someone not yet registered) */
   allowRegisterOnly: boolean;
   points: CollectionPoint[];
@@ -135,6 +137,7 @@ export function JoinWizard(props: WizardProps) {
 function Wizard({
   packages,
   initialPackageId,
+  start,
   allowRegisterOnly,
   points,
   account,
@@ -155,12 +158,16 @@ function Wizard({
   const initialPkg = packages.find((p) => p.id === initialPackageId) ?? null;
   // the packages they are joining, in the order they picked them
   const [items, setItems] = useState<BasketItem[]>(initialPkg ? [{ packageId: initialPkg.id, quantity: 1 }] : []);
-  // The package step opens with a question: join a package now, or not yet.
-  // "yes" shows the cards; "no" registers only. Asked only when a package is
+  // The first thing they choose: register only ("no", the package comes
+  // later), or register with a package ("yes"). Offered only when a package is
   // optional (someone not yet registered, on a database that supports it).
+  // Still open by the package step (an older saved form), it is asked there.
   const [answer, setAnswer] = useState<"yes" | "no" | null>(
-    noPackages && allowRegisterOnly ? "no" : initialPkg || !allowRegisterOnly ? "yes" : null,
+    noPackages && allowRegisterOnly ? "no" : initialPkg || !allowRegisterOnly ? "yes" : start === "register" ? "no" : null,
   );
+  const choosePath = allowRegisterOnly && !noPackages;
+  // registering only skips the package step
+  const shown = CHAPTERS.map((_, i) => i).filter((i) => i !== 3 || answer !== "no");
   const [askDismissed, setAskDismissed] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
   const lines = basketLines(items, packages);
@@ -303,6 +310,13 @@ function Wizard({
     setAnswer("yes");
     setAskDismissed(true);
   };
+  // the choice at the start
+  const pickPath = (a: "yes" | "no") => {
+    setAnswer(a);
+    setAskDismissed(true);
+    if (a === "no") setItems([]);
+    setErrors((er) => ({ ...er, path: "" }));
+  };
   // "Not yet": register only, straight to the last step
   const skipPackage = () => {
     setItems([]);
@@ -391,6 +405,7 @@ function Wizard({
     if (s === 4) return true;
     const r = stepErrors(s, { ...values, whatsapp: whatsappValue }, false);
     const fe = { ...r.errors };
+    if (s === 0 && choosePath && answer === null) fe.path = "Choose how you'd like to start";
     if (s === 1 && delivering && !STATES.includes(values.delivery_state)) fe.delivery_state = "Choose the state we should deliver to";
     if (s === 2) {
       if (!fe.emergency_contact_phone && samePhone(values.emergency_contact_phone, values.phone)) {
@@ -407,7 +422,7 @@ function Wizard({
   };
 
   const next = () => {
-    if (validate(step)) goTo(step + 1);
+    if (validate(step)) goTo(shown[shown.indexOf(step) + 1] ?? step + 1);
   };
 
   const jump = (i: number) => {
@@ -513,7 +528,7 @@ function Wizard({
     },
   ][step];
 
-  const minutesLeft = CHAPTERS.slice(step).reduce((t, c) => t + c.minutes, 0);
+  const minutesLeft = shown.filter((i) => i >= step).reduce((t, i) => t + CHAPTERS[i].minutes, 0);
 
   const receipt = (
     <div className="rounded-2xl border border-line bg-cream">
@@ -609,8 +624,9 @@ function Wizard({
 
           {/* Progress: one segment per chapter, completed ones are clickable */}
           <nav aria-label="Sign-up progress" className="mt-5">
-            <ol className="grid grid-cols-5 gap-1.5">
-              {CHAPTERS.map((c, i) => {
+            <ol className={cn("grid gap-1.5", shown.length === 5 ? "grid-cols-5" : "grid-cols-4")}>
+              {shown.map((i) => {
+                const c = CHAPTERS[i];
                 const done = i < step || (i <= reached && i !== step);
                 const reachable = i <= reached && i !== step;
                 return (
@@ -645,13 +661,14 @@ function Wizard({
               })}
             </ol>
             <p className="mt-2 text-xs font-semibold text-ink-500 sm:hidden">
-              Step {step + 1} of {CHAPTERS.length} · {chapterLabels[step]}
+              Step {shown.indexOf(step) + 1} of {shown.length} · {chapterLabels[step]}
             </p>
           </nav>
 
           {/* Mobile: the savings card filling in as they go, and the order one tap away */}
           <div className="mt-5 space-y-3 lg:hidden">
-            <div className="mx-auto max-w-[21rem]">
+            {/* on the first step the choice comes first; the card joins them from the next */}
+            <div className={cn("mx-auto max-w-[21rem]", step === 0 && choosePath && "hidden")}>
               <AccountCard
                 packageName={onCard}
                 year={main?.cycle_year ?? cycleYear}
@@ -695,6 +712,7 @@ function Wizard({
               <p className="mt-2 max-w-xl text-pretty text-ink-500">{headline.sub}</p>
 
               <div className="mt-8 space-y-8">
+                {step === 0 && choosePath && <StartChoice value={answer} onChange={pickPath} feeKobo={fee} error={errors.path} />}
                 {step === 0 && (
                   <div className="grid gap-5 sm:grid-cols-2">
                     <Field label="Full name" htmlFor="full_name" error={errors.full_name} hint="As it appears on your ID." className="sm:col-span-2">
@@ -1025,7 +1043,7 @@ function Wizard({
                 {step === 3 && answer === null && allowRegisterOnly && (
                   <PackageQuestion feeKobo={fee} fromKobo={smallestMonthly} onYes={wantPackage} onNo={skipPackage} />
                 )}
-                {step === 3 && answer === "no" && (
+                {step >= 3 && answer === "no" && (
                   <div className="flex flex-col gap-4 rounded-3xl border border-line bg-white p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
                     <div className="flex items-start gap-3.5">
                       <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-forest-50 text-forest-700">
@@ -1033,11 +1051,19 @@ function Wizard({
                       </span>
                       <div>
                         <p className="font-semibold text-ink-900">Registration only · {naira(fee)}</p>
-                        <p className="mt-0.5 text-sm text-ink-500">Your account and customer ID open today. Add a package from your dashboard any time.</p>
+                        <p className="mt-0.5 text-sm text-ink-500">Your account, customer ID and dashboard open as soon as it&apos;s paid. Join a package from your dashboard whenever you like.</p>
                       </div>
                     </div>
                     {!noPackages && (
-                      <Button type="button" variant="secondary" onClick={wantPackage} className="shrink-0">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => {
+                          wantPackage();
+                          goTo(3);
+                        }}
+                        className="shrink-0"
+                      >
                         Add a package instead
                       </Button>
                     )}
@@ -1308,7 +1334,7 @@ function Wizard({
                     <Lock /> Pay {naira(todayKobo)} {lines.length > 1 ? `and start ${lines.length} packages` : main ? `and start ${planName}` : "and open my account"}
                   </Button>
                   <div className="flex items-center justify-between gap-3">
-                    <Button type="button" variant="ghost" size="sm" onClick={() => goTo(3)}>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => goTo(shown[shown.length - 2])}>
                       <ArrowLeft /> Back
                     </Button>
                     <p className="text-right text-xs text-ink-500">Paystack opens next · card, transfer or USSD</p>
@@ -1339,6 +1365,62 @@ function Wizard({
         </aside>
       </div>
     </div>
+  );
+}
+
+/**
+ * The first choice: register only (₦3,000, the package comes later), or
+ * register with a package (the fee and the first month in one payment).
+ */
+function StartChoice({
+  value,
+  onChange,
+  feeKobo,
+  error,
+}: {
+  value: "yes" | "no" | null;
+  onChange: (v: "yes" | "no") => void;
+  feeKobo: number;
+  error?: string;
+}) {
+  const options = [
+    { v: "no" as const, title: "Register only", price: naira(feeKobo), note: "Your dashboard today. Join a package later." },
+    { v: "yes" as const, title: "With a package", price: `${naira(feeKobo)} + first month`, note: "Paid together, in one payment." },
+  ];
+  return (
+    <fieldset>
+      <legend className="text-sm font-semibold text-ink-800">How would you like to start?</legend>
+      <div role="radiogroup" id="path" tabIndex={-1} aria-label="How would you like to start?" className="mt-2.5 grid grid-cols-2 gap-2.5 outline-none max-[359px]:grid-cols-1">
+        {options.map((o) => {
+          const on = value === o.v;
+          return (
+            <button
+              key={o.v}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => onChange(o.v)}
+              className={cn(
+                "relative flex flex-col rounded-2xl border bg-white p-3.5 pr-9 text-left outline-none transition-[border-color,box-shadow] focus-visible:ring-4 focus-visible:ring-forest-500/25 sm:p-4 sm:pr-10",
+                on ? "border-forest-700 ring-2 ring-forest-700" : error ? "border-danger-500/60" : "border-line-strong hover:border-ink-300",
+              )}
+            >
+              <span className="absolute right-3 top-3.5 sm:right-3.5 sm:top-4">
+                <RadioDot active={on} />
+              </span>
+              <span className="text-[0.9375rem] font-semibold leading-snug text-ink-900">{o.title}</span>
+              <span className="tnum mt-1 text-[0.9375rem] font-bold leading-snug text-forest-800">{o.price}</span>
+              <span className="mt-1 text-[0.8125rem] leading-snug text-ink-500">{o.note}</span>
+            </button>
+          );
+        })}
+      </div>
+      {error && (
+        <p className="mt-2 text-[0.8125rem] font-medium text-danger-600" role="alert">
+          {error}
+        </p>
+      )}
+    </fieldset>
   );
 }
 

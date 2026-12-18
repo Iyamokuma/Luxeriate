@@ -237,7 +237,7 @@ export function PackageDetail({
                   </Button>
                   {regOnly && (
                     <Button asChild variant="ghost" size="sm" block className="mt-2">
-                      <Link href="/join">Or just register for {naira(pkg.registration_fee_kobo)} and choose later</Link>
+                      <Link href="/join/register">Or just register for {naira(pkg.registration_fee_kobo)} and choose later</Link>
                     </Button>
                   )}
                 </>
