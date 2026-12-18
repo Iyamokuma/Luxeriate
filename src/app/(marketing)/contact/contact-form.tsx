@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { CircleCheck, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PhoneInput } from "@/components/ui/country-picker";
 import { Field, Input, Textarea } from "@/components/ui/input";
 import { firstName } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -74,7 +75,17 @@ export function ContactForm() {
         />
       </Field>
       <Field label="Phone" htmlFor="c-phone" optional error={errors.phone} className="sm:col-span-2">
-        <Input id="c-phone" type="tel" inputMode="tel" autoComplete="tel" value={v.phone} onChange={set("phone")} aria-invalid={!!errors.phone} placeholder="0803 123 4567" className="h-12 text-base" />
+        <PhoneInput
+          id="c-phone"
+          autoComplete="tel"
+          value={v.phone}
+          onChange={(phone) => {
+            setV((p) => ({ ...p, phone }));
+            if (errors.phone) setErrors((er) => ({ ...er, phone: "" }));
+          }}
+          invalid={!!errors.phone}
+          className="h-12 text-base"
+        />
       </Field>
 
       <fieldset className="sm:col-span-2">

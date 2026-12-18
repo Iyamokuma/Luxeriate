@@ -8,6 +8,7 @@ import { getSession } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { sendEmail } from "@/lib/email/send";
 import { layout } from "@/lib/email/render";
+import { canonicalPhone, isBlankPhone, prettyPhone } from "@/lib/phone";
 import { fieldErrors } from "@/lib/validation";
 import { CONTACT_TOPICS } from "./topics";
 
@@ -17,8 +18,11 @@ const schema = z.object({
   phone: z
     .string()
     .trim()
-    .max(30)
-    .refine((v) => v === "" || /^[+\d][\d\s\-()]{6,}$/.test(v), "Enter a valid phone number, or leave it empty"),
+    .max(40)
+    // only a country code, with no number after it, counts as empty
+    .transform((v) => (isBlankPhone(v) ? "" : prettyPhone(v)))
+    // a Nigerian landline is fine here too
+    .refine((v) => v === "" || canonicalPhone(v) !== null || /^0\d{7,10}$/.test(v.replace(/\D/g, "")), "Enter a valid phone number, or leave it empty"),
   topic: z.enum(CONTACT_TOPICS.map((t) => t.value) as [string, ...string[]], { error: "Choose what it's about" }),
   message: z.string().trim().min(10, "Tell us a little more (at least 10 characters)").max(4000, "Keep it under 4,000 characters"),
   // a field people never see; bots fill it in

@@ -1,12 +1,14 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { startTransition, useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, Input, NativeSelect } from "@/components/ui/input";
+import { PhoneInput } from "@/components/ui/country-picker";
+import { Field, Input } from "@/components/ui/input";
+import { PlaceFields } from "@/components/ui/place-fields";
 import { PasswordInput } from "@/app/(auth)/auth-form";
-import { STATES, lgasFor } from "@/lib/data/nigeria";
+import { prettyPhone } from "@/lib/phone";
 import { changePassword, updateProfile, type ProfileState } from "../actions";
 
 type Initial = {
@@ -23,7 +25,13 @@ type Initial = {
 export function ProfileForms({ email, initial }: { email: string; initial: Initial }) {
   const [state, action, pending] = useActionState<ProfileState, FormData>(updateProfile, undefined);
   const [pw, pwAction, pwPending] = useActionState<ProfileState, FormData>(changePassword, undefined);
-  const [st, setSt] = useState(initial.state);
+  const [place, setPlace] = useState({ state: initial.state, lga: initial.lga });
+  const [phones, setPhones] = useState({
+    phone: prettyPhone(initial.phone),
+    whatsapp: prettyPhone(initial.whatsapp),
+    emergency_contact_phone: prettyPhone(initial.emergency_contact_phone),
+  });
+  const setPhone = (k: keyof typeof phones) => (v: string) => setPhones((p) => ({ ...p, [k]: v }));
   const fe = state?.fieldErrors ?? {};
   const pe = pw?.fieldErrors ?? {};
 
@@ -39,7 +47,14 @@ export function ProfileForms({ email, initial }: { email: string; initial: Initi
   return (
     <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
       <Card>
-        <form action={action}>
+        <form
+          onSubmit={(e) => {
+            // not `action`, which empties the boxes after every try
+            e.preventDefault();
+            const data = new FormData(e.currentTarget);
+            startTransition(() => action(data));
+          }}
+        >
           <CardHeader>
             <CardTitle>Your details</CardTitle>
             <p className="text-sm text-ink-500">Signed in as {email}</p>
@@ -49,35 +64,20 @@ export function ProfileForms({ email, initial }: { email: string; initial: Initi
               <Input id="full_name" name="full_name" defaultValue={initial.full_name} aria-invalid={!!fe.full_name} />
             </Field>
             <Field label="Phone number" htmlFor="phone" error={fe.phone}>
-              <Input id="phone" name="phone" type="tel" defaultValue={initial.phone} aria-invalid={!!fe.phone} />
+              <PhoneInput id="phone" name="phone" value={phones.phone} onChange={setPhone("phone")} invalid={!!fe.phone} />
             </Field>
             <Field label="WhatsApp number" htmlFor="whatsapp" error={fe.whatsapp}>
-              <Input id="whatsapp" name="whatsapp" type="tel" defaultValue={initial.whatsapp} aria-invalid={!!fe.whatsapp} />
+              <PhoneInput id="whatsapp" name="whatsapp" value={phones.whatsapp} onChange={setPhone("whatsapp")} invalid={!!fe.whatsapp} />
             </Field>
             <Field label="Home address" htmlFor="address" error={fe.address} className="sm:col-span-2">
               <Input id="address" name="address" defaultValue={initial.address} aria-invalid={!!fe.address} />
             </Field>
-            <Field label="State" htmlFor="state" error={fe.state}>
-              <NativeSelect id="state" name="state" value={st} onChange={(e) => setSt(e.target.value)}>
-                <option value="">Select state</option>
-                {STATES.map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field label="LGA" htmlFor="lga" error={fe.lga}>
-              <NativeSelect key={st} id="lga" name="lga" defaultValue={st === initial.state ? initial.lga : ""}>
-                <option value="">Select LGA</option>
-                {lgasFor(st).map((l) => (
-                  <option key={l}>{l}</option>
-                ))}
-              </NativeSelect>
-            </Field>
+            <PlaceFields state={place.state} lga={place.lga} onChange={(next) => setPlace((p) => ({ ...p, ...next }))} errors={fe} named />
             <Field label="Emergency contact name" htmlFor="emergency_contact_name" error={fe.emergency_contact_name}>
               <Input id="emergency_contact_name" name="emergency_contact_name" defaultValue={initial.emergency_contact_name} />
             </Field>
             <Field label="Emergency contact phone" htmlFor="emergency_contact_phone" error={fe.emergency_contact_phone}>
-              <Input id="emergency_contact_phone" name="emergency_contact_phone" type="tel" defaultValue={initial.emergency_contact_phone} />
+              <PhoneInput id="emergency_contact_phone" name="emergency_contact_phone" value={phones.emergency_contact_phone} onChange={setPhone("emergency_contact_phone")} invalid={!!fe.emergency_contact_phone} />
             </Field>
           </CardContent>
           <CardFooter className="justify-end">

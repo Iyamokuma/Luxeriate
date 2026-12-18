@@ -8,7 +8,8 @@ import type { BasketItem } from "@/lib/basket";
 import { startPlansPayment, startRegistrationPayment, type StartPaymentResult } from "@/lib/payments";
 import { checkBasket, openPlans, resolvePlace, type PlanProblem } from "@/lib/plans";
 import { membershipReady } from "@/lib/db-features";
-import { accountSchema, detailsSchema, fieldErrors, normalisePhone, termsSchema } from "@/lib/validation";
+import { accountSchema, detailsSchema, fieldErrors, termsSchema } from "@/lib/validation";
+import { normalisePhone } from "@/lib/phone";
 
 export async function checkReferral(code: string) {
   const c = code.trim().toUpperCase();

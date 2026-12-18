@@ -5,7 +5,8 @@ import { refresh } from "next/cache";
 import { authorize } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { notifyPaymentResult } from "@/lib/email/notify";
-import { fieldErrors, normalisePhone, profileUpdateSchema } from "@/lib/validation";
+import { fieldErrors, profileUpdateSchema } from "@/lib/validation";
+import { normalisePhone } from "@/lib/phone";
 import { NIGERIA } from "@/lib/data/nigeria";
 import type { CollectionPoint, FinalizeResult } from "@/types/db";
 

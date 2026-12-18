@@ -7,7 +7,10 @@ import { Ban, HandCoins, Minus, Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, Input, NativeSelect, Textarea } from "@/components/ui/input";
-import { STATES, lgasFor } from "@/lib/data/nigeria";
+import { PhoneInput } from "@/components/ui/country-picker";
+import { PlaceFields } from "@/components/ui/place-fields";
+import { STATES } from "@/lib/data/nigeria";
+import { prettyPhone } from "@/lib/phone";
 import { lagosToday, naira } from "@/lib/format";
 import { cancelEnrollment, changeCollectionPoint, recordOfflinePayment, updateCustomer, type ActionResult } from "@/app/admin/actions/customers";
 
@@ -213,10 +216,15 @@ type Contact = {
 
 export function EditCustomerButton({ userId, initial }: { userId: string; initial: Contact }) {
   const [open, setOpen] = useState(false);
-  const [v, setV] = useState(initial);
+  const [v, setV] = useState(() => ({
+    ...initial,
+    phone: prettyPhone(initial.phone),
+    whatsapp: prettyPhone(initial.whatsapp),
+    emergency_contact_phone: prettyPhone(initial.emergency_contact_phone),
+  }));
   const { pending, errors, run } = useAction();
-  const set = (k: keyof Contact) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setV((p) => ({ ...p, [k]: e.target.value, ...(k === "state" ? { lga: "" } : {}) }));
+  const set = (k: keyof Contact) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setV((p) => ({ ...p, [k]: e.target.value }));
   return (
     <>
       <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
@@ -231,36 +239,21 @@ export function EditCustomerButton({ userId, initial }: { userId: string; initia
             <Field label="Full name" error={errors.full_name} className="sm:col-span-2">
               <Input value={v.full_name} onChange={set("full_name")} />
             </Field>
-            <Field label="Phone" error={errors.phone}>
-              <Input value={v.phone} onChange={set("phone")} />
+            <Field label="Phone" htmlFor="edit-phone" error={errors.phone}>
+              <PhoneInput id="edit-phone" value={v.phone} onChange={(n) => setV((p) => ({ ...p, phone: n }))} invalid={!!errors.phone} />
             </Field>
-            <Field label="WhatsApp" error={errors.whatsapp}>
-              <Input value={v.whatsapp} onChange={set("whatsapp")} />
+            <Field label="WhatsApp" htmlFor="edit-whatsapp" error={errors.whatsapp}>
+              <PhoneInput id="edit-whatsapp" value={v.whatsapp} onChange={(n) => setV((p) => ({ ...p, whatsapp: n }))} invalid={!!errors.whatsapp} />
             </Field>
             <Field label="Address" error={errors.address} className="sm:col-span-2">
               <Input value={v.address} onChange={set("address")} />
             </Field>
-            <Field label="State" error={errors.state}>
-              <NativeSelect value={v.state} onChange={set("state")}>
-                <option value="">Select state</option>
-                {STATES.map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field label="LGA" error={errors.lga}>
-              <NativeSelect value={v.lga} onChange={set("lga")}>
-                <option value="">Select LGA</option>
-                {lgasFor(v.state).map((l) => (
-                  <option key={l}>{l}</option>
-                ))}
-              </NativeSelect>
-            </Field>
+            <PlaceFields state={v.state} lga={v.lga} onChange={(next) => setV((p) => ({ ...p, ...next }))} errors={errors} idPrefix="edit-" />
             <Field label="Emergency contact" error={errors.emergency_contact_name}>
               <Input value={v.emergency_contact_name} onChange={set("emergency_contact_name")} />
             </Field>
-            <Field label="Emergency phone" error={errors.emergency_contact_phone}>
-              <Input value={v.emergency_contact_phone} onChange={set("emergency_contact_phone")} />
+            <Field label="Emergency phone" htmlFor="edit-emergency_contact_phone" error={errors.emergency_contact_phone}>
+              <PhoneInput id="edit-emergency_contact_phone" value={v.emergency_contact_phone} onChange={(n) => setV((p) => ({ ...p, emergency_contact_phone: n }))} invalid={!!errors.emergency_contact_phone} />
             </Field>
           </DialogBody>
           <DialogFooter>

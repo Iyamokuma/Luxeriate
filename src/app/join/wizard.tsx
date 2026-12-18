@@ -21,16 +21,20 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { PhoneInput } from "@/components/ui/country-picker";
 import { Field, Input, NativeSelect } from "@/components/ui/input";
+import { PlaceFields } from "@/components/ui/place-fields";
 import { Spinner } from "@/components/ui/spinner";
 import { PasswordInput } from "@/app/(auth)/auth-form";
 import { MonthsPicker } from "@/components/ui/months-picker";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { AccountCard } from "@/components/onboarding/account-card";
 import { useCheckout } from "@/components/payments/checkout";
-import { STATES, lgasFor } from "@/lib/data/nigeria";
+import { STATES } from "@/lib/data/nigeria";
+import { prettyPhone, samePhone, splitPhone } from "@/lib/phone";
+import { isAbroad, isNigerianState, joinPlace } from "@/lib/place";
 import { contributionPeriod, firstName, formatMonth, monthsCovered, naira, placeText, plural } from "@/lib/format";
-import { buildSchedule, prettyPhone, samePhone, suggestEmail } from "@/lib/onboarding";
+import { buildSchedule, suggestEmail } from "@/lib/onboarding";
 import { basketLines, basketMonthly, basketTotal, cardName, lineMonthly, lineName, listNames, longestLine, shortNames, type BasketItem } from "@/lib/basket";
 import { decemberRule, dueDayText, hasDecemberWithNovember, monthsDueBy, novemberDueDay } from "@/lib/schedule";
 import { accountSchema, detailsSchema, fieldErrors } from "@/lib/validation";
@@ -229,7 +233,6 @@ function Wizard({
   const { checkout, dialog } = useCheckout({ onCancelHref: "/dashboard" });
 
   const first = values.full_name.trim() ? firstName(values.full_name) : "";
-  const lgas = useMemo(() => lgasFor(values.state), [values.state]);
   const nearness = useMemo(() => {
     const score = new Map(points.map((p) => [p.id, closeness(p, values.state, values.lga)]));
     const best = Math.max(0, ...score.values());
@@ -356,13 +359,11 @@ function Wizard({
     return () => clearTimeout(t);
   }, [values.referral_code]);
 
-  const set = (k: keyof Values) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const v = e.target.value;
+  const change = (patch: Partial<Values>) => {
     setValues((prev) => {
-      const next = { ...prev, [k]: v };
-      if (k === "state") next.lga = "";
+      const next = { ...prev, ...patch };
       // Pre-select the hub that is clearly closest (the only one in their LGA or state).
-      if ((k === "state" || k === "lga") && !prev.collection_point_id) {
+      if (("state" in patch || "lga" in patch) && !prev.collection_point_id) {
         const scores = points.map((p) => closeness(p, next.state, next.lga));
         const best = Math.max(0, ...scores);
         const winners = points.filter((_, i) => scores[i] === best);
@@ -370,12 +371,13 @@ function Wizard({
       }
       return next;
     });
-    if (k === "email") setEmailHint(null);
-    if (errors[k]) setErrors((er) => ({ ...er, [k]: "" }));
+    if ("email" in patch) setEmailHint(null);
+    const keys = Object.keys(patch);
+    if (keys.some((k) => errors[k])) setErrors((er) => ({ ...er, ...Object.fromEntries(keys.map((k) => [k, ""])) }));
   };
-
-  const tidyPhone = (k: "phone" | "whatsapp" | "emergency_contact_phone") => () =>
-    setValues((v) => ({ ...v, [k]: prettyPhone(v[k]) }));
+  const put = (k: keyof Values) => (v: string) => change({ [k]: v });
+  const set = (k: keyof Values) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => change({ [k]: e.target.value });
+  const setPlace = (next: { state?: string; lga?: string }) => change(next);
 
   const goTo = (s: number) => {
     setDir(s >= step ? "fwd" : "back");
@@ -422,7 +424,11 @@ function Wizard({
   };
 
   const next = () => {
-    if (validate(step)) goTo(shown[shown.indexOf(step) + 1] ?? step + 1);
+    if (!validate(step)) return;
+    // start the address in the country their phone number is from
+    const from = splitPhone(values.phone).iso;
+    if (step === 0 && !values.state && from && from !== "NG") change({ state: joinPlace(from, "") });
+    goTo(shown[shown.indexOf(step) + 1] ?? step + 1);
   };
 
   const jump = (i: number) => {
@@ -775,30 +781,22 @@ function Wizard({
                       </p>
                     )}
                     <Field label="Phone number" htmlFor="phone" error={errors.phone}>
-                      <Input
+                      <PhoneInput
                         id="phone"
-                        type="tel"
-                        inputMode="tel"
                         autoComplete="tel"
                         value={values.phone}
-                        onChange={set("phone")}
-                        onBlur={tidyPhone("phone")}
-                        aria-invalid={!!errors.phone}
-                        placeholder="0803 123 4567"
+                        onChange={put("phone")}
+                        invalid={!!errors.phone}
                         className="h-12 text-base"
                       />
                     </Field>
                     <Field label="WhatsApp number" htmlFor="whatsapp" error={sameWhatsapp ? undefined : errors.whatsapp}>
-                      <Input
+                      <PhoneInput
                         id="whatsapp"
-                        type="tel"
-                        inputMode="tel"
-                        value={whatsappValue}
-                        onChange={set("whatsapp")}
-                        onBlur={tidyPhone("whatsapp")}
                         disabled={sameWhatsapp}
-                        aria-invalid={!sameWhatsapp && !!errors.whatsapp}
-                        placeholder="0803 123 4567"
+                        value={whatsappValue}
+                        onChange={put("whatsapp")}
+                        invalid={!sameWhatsapp && !!errors.whatsapp}
                         className="h-12 text-base"
                       />
                     </Field>
@@ -829,33 +827,18 @@ function Wizard({
                           className="h-12 text-base"
                         />
                       </Field>
-                      <Field label="State" htmlFor="state" error={errors.state}>
-                        <NativeSelect id="state" value={values.state} onChange={set("state")} aria-invalid={!!errors.state} className="h-12 text-base">
-                          <option value="">Select state</option>
-                          {STATES.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
-                        </NativeSelect>
-                      </Field>
-                      <Field label="LGA" htmlFor="lga" error={errors.lga}>
-                        <NativeSelect id="lga" value={values.lga} onChange={set("lga")} disabled={!values.state} aria-invalid={!!errors.lga} className="h-12 text-base">
-                          <option value="">{values.state ? "Select LGA" : "Choose a state first"}</option>
-                          {lgas.map((l) => (
-                            <option key={l} value={l}>
-                              {l}
-                            </option>
-                          ))}
-                        </NativeSelect>
-                      </Field>
+                      <PlaceFields state={values.state} lga={values.lga} onChange={setPlace} errors={errors} inputClass="h-12 text-base" />
                     </div>
 
                     <div>
                       <p className="text-sm font-semibold text-ink-800">
                         {deliveryPoint ? "Collect it, or have it delivered?" : "Where will you collect your package?"}
                       </p>
-                      <p className="mt-0.5 text-[0.8125rem] text-ink-400">You can change this later by contacting us.</p>
+                      <p className="mt-0.5 text-[0.8125rem] text-ink-500">
+                        {isAbroad(values.state)
+                          ? `Packages are ${deliveryPoint ? "collected or delivered" : "collected"} within Nigeria. A relative or friend there can receive yours for you.`
+                          : "You can change this later by contacting us."}
+                      </p>
                       <div role="radiogroup" aria-label="Collection or delivery" className="mt-3 grid gap-3 sm:grid-cols-2" id="collection_point_id" tabIndex={-1}>
                         {hubs.map((p) => {
                           const active = values.collection_point_id === p.id;
@@ -906,7 +889,7 @@ function Wizard({
                                 setValues((v) => ({
                                   ...v,
                                   collection_point_id: deliveryPoint.id,
-                                  delivery_state: v.delivery_state || v.state,
+                                  delivery_state: v.delivery_state || (isNigerianState(v.state) ? v.state : ""),
                                 }));
                                 setErrors((er) => ({ ...er, collection_point_id: "", delivery_state: "" }));
                               }}
@@ -919,7 +902,7 @@ function Wizard({
                                   <span className="rounded-full bg-honey-100 px-2 py-0.5 text-[0.6875rem] font-semibold text-honey-800">Any state in Nigeria</span>
                                 </span>
                                 <span className="mt-0.5 block text-[0.8125rem] text-ink-500">
-                                  {hubs.length ? `Not near ${hubs.map((h) => h.name).join(" or ")}? ` : ""}We deliver your package to you. Pick your state.
+                                  {hubs.length ? `Not near ${hubs.map((h) => h.name).join(" or ")}? ` : ""}{isAbroad(values.state) ? "We deliver to someone you choose. Pick their state." : "We deliver your package to you. Pick your state."}
                                 </span>
                               </span>
                               <span
@@ -942,7 +925,7 @@ function Wizard({
                                     aria-invalid={!!errors.delivery_state}
                                     className="h-12 bg-white text-base"
                                   >
-                                    <option value="">Pick your state</option>
+                                    <option value="">{isAbroad(values.state) ? "Pick a state" : "Pick your state"}</option>
                                     {STATES.map((st) => (
                                       <option key={st} value={st}>
                                         {st}
@@ -951,7 +934,9 @@ function Wizard({
                                   </NativeSelect>
                                 </Field>
                                 <p className="mt-2 text-[0.8125rem] text-ink-500">
-                                  We deliver to the home address above. Our team confirms the delivery date with you before it leaves.
+                                  {isAbroad(values.state)
+                                    ? "Our team will contact you for the name and address of the person receiving it, before it leaves."
+                                    : "We deliver to the home address above. Our team confirms the delivery date with you before it leaves."}
                                 </p>
                               </div>
                             )}
@@ -984,15 +969,12 @@ function Wizard({
                           />
                         </Field>
                         <Field label="Their phone number" htmlFor="emergency_contact_phone" error={errors.emergency_contact_phone}>
-                          <Input
+                          <PhoneInput
                             id="emergency_contact_phone"
-                            type="tel"
-                            inputMode="tel"
+                            defaultCountry={splitPhone(values.phone).iso ?? undefined}
                             value={values.emergency_contact_phone}
-                            onChange={set("emergency_contact_phone")}
-                            onBlur={tidyPhone("emergency_contact_phone")}
-                            aria-invalid={!!errors.emergency_contact_phone}
-                            placeholder="0803 123 4567"
+                            onChange={put("emergency_contact_phone")}
+                            invalid={!!errors.emergency_contact_phone}
                             className="h-12 text-base"
                           />
                         </Field>
@@ -1441,7 +1423,7 @@ function RadioDot({ active }: { active: boolean }) {
 function closeness(p: CollectionPoint, state: string, lga: string) {
   if (p.kind === "delivery") return 0;
   const where = `${p.name} ${p.address}`.toLowerCase();
-  if (lga && where.includes(lga.toLowerCase().replace(/[-/].*$/, "").trim())) return 2;
+  if (lga && !isAbroad(state) && where.includes(lga.toLowerCase().replace(/[-/].*$/, "").trim())) return 2;
   return state && p.state === state ? 1 : 0;
 }
 

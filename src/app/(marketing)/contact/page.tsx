@@ -80,7 +80,7 @@ export default async function ContactPage() {
               ))}
               {delivery && (
                 <ContactRow icon={Truck} label="Nationwide delivery">
-                  <span className="text-ink-700">We deliver packages to any state in Nigeria. Pick your state when you join.</span>
+                  <span className="text-ink-700">We deliver packages to any state in Nigeria. Pick your state when you join. You can join from any country.</span>
                 </ContactRow>
               )}
               {s.office_address && (

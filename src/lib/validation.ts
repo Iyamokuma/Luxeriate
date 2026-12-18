@@ -1,12 +1,33 @@
 import { z } from "zod";
-import { NIGERIA } from "@/lib/data/nigeria";
+import { lgasFor } from "@/lib/data/nigeria";
+import { phoneProblem } from "@/lib/phone";
+import { isAbroad, isNigerianState, tidyPlace } from "@/lib/place";
 
-const cleanPhone = (v: unknown) => (typeof v === "string" ? v.replace(/[\s\-().]/g, "") : v);
+export const phoneSchema = z
+  .string()
+  .max(40)
+  .superRefine((v, ctx) => {
+    const message = phoneProblem(v);
+    if (message) ctx.addIssue({ code: "custom", message });
+  });
 
-export const phoneSchema = z.preprocess(
-  cleanPhone,
-  z.string().regex(/^(\+?234|0)[789][01]\d{8}$/, "Enter a valid Nigerian phone number, e.g. 0803 123 4567"),
-);
+/** A Nigerian state, or "Region, Country" for someone abroad (see lib/place) */
+const stateSchema = z
+  .string()
+  .max(140)
+  .transform(tidyPlace)
+  .refine((s) => isNigerianState(s) || isAbroad(s), "Choose your state");
+
+const lgaSchema = z.string().trim().max(80);
+
+function checkLga(d: { state: string; lga: string }, ctx: z.RefinementCtx) {
+  const message = isAbroad(d.state)
+    ? d.lga.length < 2 && "Enter your city or town"
+    : !d.lga
+      ? "Choose your LGA"
+      : !lgasFor(d.state).includes(d.lga) && "Choose an LGA in your state";
+  if (message) ctx.addIssue({ code: "custom", path: ["lga"], message });
+}
 
 export const detailsSchema = z
   .object({
@@ -20,15 +41,15 @@ export const detailsSchema = z
     phone: phoneSchema,
     whatsapp: phoneSchema,
     address: z.string().trim().min(6, "Enter your home address").max(300),
-    state: z.string().refine((s) => s in NIGERIA, "Choose your state"),
-    lga: z.string().min(1, "Choose your LGA"),
+    state: stateSchema,
+    lga: lgaSchema,
     collection_point_id: z.uuid("Choose where you'll collect your package"),
     // only used when the chosen point is nationwide delivery; the server checks that
     delivery_state: z
       .string()
       .optional()
       .transform((v) => v || undefined)
-      .refine((v) => v === undefined || v in NIGERIA, "Choose the state we should deliver to"),
+      .refine((v) => v === undefined || isNigerianState(v), "Choose the state we should deliver to"),
     emergency_contact_name: z.string().trim().min(2, "Enter an emergency contact's name").max(120),
     emergency_contact_phone: phoneSchema,
     referral_code: z
@@ -39,7 +60,7 @@ export const detailsSchema = z
       .optional()
       .transform((v) => v || undefined),
   })
-  .refine((d) => (NIGERIA[d.state] ?? []).includes(d.lga), { path: ["lga"], message: "Choose an LGA in your state" });
+  .superRefine(checkLga);
 
 export const accountSchema = z
   .object({
@@ -60,19 +81,12 @@ export const profileUpdateSchema = z
     phone: phoneSchema,
     whatsapp: phoneSchema,
     address: z.string().trim().min(6, "Enter your home address").max(300),
-    state: z.string().refine((s) => s in NIGERIA, "Choose your state"),
-    lga: z.string().min(1, "Choose your LGA"),
+    state: stateSchema,
+    lga: lgaSchema,
     emergency_contact_name: z.string().trim().min(2, "Enter a name").max(120),
     emergency_contact_phone: phoneSchema,
   })
-  .refine((d) => (NIGERIA[d.state] ?? []).includes(d.lga), { path: ["lga"], message: "Choose an LGA in your state" });
-
-/** Normalise to 0XXXXXXXXXX for storage */
-export function normalisePhone(p: string) {
-  const d = p.replace(/\D/g, "");
-  if (d.startsWith("234")) return "0" + d.slice(3);
-  return d;
-}
+  .superRefine(checkLga);
 
 export function fieldErrors(error: z.ZodError) {
   const out: Record<string, string> = {};

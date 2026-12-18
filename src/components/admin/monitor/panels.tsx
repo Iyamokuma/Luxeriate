@@ -23,6 +23,7 @@ import {
 import { Avatar } from "@/components/ui/avatar";
 import { CHANNEL_LABEL } from "@/lib/constants";
 import { formatDate, naira, nairaShort, number, percent, relativeTime } from "@/lib/format";
+import { placeGroup } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { HealthCheck, HealthStatus, ReadinessItem } from "@/lib/data/health";
 import type { SystemMonitor } from "@/types/db";
@@ -438,7 +439,11 @@ export function Journey({ c }: { c: NonNullable<SystemMonitor["customers"]> }) {
   );
 }
 
-export function StateBars({ rows }: { rows: { state: string; n: number }[] }) {
+export function StateBars({ rows: raw }: { rows: { state: string; n: number }[] }) {
+  // customers abroad are counted by country
+  const byPlace = new Map<string, number>();
+  for (const r of raw) byPlace.set(placeGroup(r.state), (byPlace.get(placeGroup(r.state)) ?? 0) + Number(r.n));
+  const rows = [...byPlace].map(([state, n]) => ({ state, n })).sort((a, b) => b.n - a.n);
   const max = Math.max(1, ...rows.map((r) => Number(r.n)));
   if (!rows.length) return <p className="py-8 text-center text-sm text-ink-400">Locations appear once customers pay.</p>;
   const total = rows.reduce((s, r) => s + Number(r.n), 0);
@@ -449,7 +454,7 @@ export function StateBars({ rows }: { rows: { state: string; n: number }[] }) {
       <StateList rows={rows} max={max} />
       <div className="mt-auto grid grid-cols-2 gap-3 border-t border-line pt-5">
         <Figure label={`${top.state} share`} value={`${percent(Number(top.n), total)}%`} sub={`${number(top.n)} of ${number(total)}`} />
-        <Figure label="States reached" value={number(named)} sub={rows.length >= 8 ? "Top eight shown" : "Every state with a payer"} />
+        <Figure label="Places reached" value={number(named)} sub={raw.length >= 8 ? "Top eight shown" : "Every state or country with a payer"} />
       </div>
     </div>
   );
@@ -460,7 +465,7 @@ function StateList({ rows, max }: { rows: { state: string; n: number }[]; max: n
     <ul className="mb-6 space-y-2.5">
       {rows.map((r) => (
         <li key={r.state} className="grid grid-cols-[6.5rem_1fr_2.5rem] items-center gap-3 text-sm">
-          <span className="truncate text-ink-700">{r.state}</span>
+          <span className="truncate text-ink-700" title={r.state}>{r.state}</span>
           <span className="h-2 overflow-hidden rounded-full bg-sand">
             <span className="block h-full rounded-r-[4px]" style={{ width: `${(Number(r.n) / max) * 100}%`, background: C.contributions }} />
           </span>

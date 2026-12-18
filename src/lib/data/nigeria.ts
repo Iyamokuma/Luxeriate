@@ -42,5 +42,5 @@ export const NIGERIA: Record<string, string[]> = {
 export const STATES = Object.keys(NIGERIA);
 
 export function lgasFor(state: string | null | undefined): string[] {
-  return state ? NIGERIA[state] ?? [] : [];
+  return state && Object.hasOwn(NIGERIA, state) ? NIGERIA[state] : [];
 }

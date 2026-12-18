@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { isNigerianState } from "@/lib/place";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -63,7 +64,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/dashboard">["s
     points,
     place: {
       pointId: last?.collection_point_id ?? p.preferred_collection_point_id ?? "",
-      deliveryState: last?.delivery_state ?? p.preferred_delivery_state ?? p.state ?? "",
+      deliveryState: last?.delivery_state ?? p.preferred_delivery_state ?? (isNigerianState(p.state) ? p.state : ""),
     },
     maxQuantity,
     owned,

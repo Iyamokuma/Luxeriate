@@ -106,7 +106,7 @@ export function plural(n: number, one: string, many = one + "s") {
   return `${number(n)} ${n === 1 ? one : many}`;
 }
 
-/** Normalise a Nigerian phone number to 234XXXXXXXXXX for wa.me links */
+/** Digits with the country code, for wa.me links: "0803…" → "234803…", "+44…" → "44…" */
 export function intlPhone(phone: string | null | undefined) {
   const digits = (phone ?? "").replace(/\D/g, "");
   if (!digits) return "";

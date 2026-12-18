@@ -58,7 +58,7 @@ export function Basket({ e, items, lastMonth }: { e: EnrollmentOverview; items: 
             <MapPin className="mt-0.5 size-4 shrink-0 text-clay-500" />
             {e.collection_point_kind === "delivery" ? (
               <span>
-                Delivered to your home address in <span className="font-semibold text-ink-900">{e.delivery_state ?? "your state"}</span>
+                Delivered to your address in <span className="font-semibold text-ink-900">{e.delivery_state ?? "your state"}</span>
               </span>
             ) : (
               <span>

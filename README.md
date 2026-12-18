@@ -213,7 +213,7 @@ src/
     paystack.ts    Paystack API client and webhook signature check
     email/         template rendering, providers, notifications
     pdf/           receipt and report documents
-    data/          data access (catalogue, customer, admin, executive brief), Nigerian states and LGAs
+    data/          data access (catalogue, customer, admin, executive brief), Nigerian states and LGAs, every country and dial code
     customer-insights.ts  where a plan stands, the on-time record and savings against plan
   proxy.ts         session refresh and sign-in redirects (Next 16's middleware)
 ```

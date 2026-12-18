@@ -33,19 +33,6 @@ export function suggestEmail(email: string): string | null {
   return best && bestD <= 2 ? `${local}@${best}` : null;
 }
 
-/** "08031234567" / "+2348031234567" → "0803 123 4567". Leaves anything else alone. */
-export function prettyPhone(raw: string) {
-  let d = raw.replace(/\D/g, "");
-  if (d.startsWith("234") && d.length === 13) d = "0" + d.slice(3);
-  if (d.length !== 11 || !d.startsWith("0")) return raw;
-  return `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7)}`;
-}
-
-export const samePhone = (a: string, b: string) => {
-  const n = (p: string) => p.replace(/\D/g, "").replace(/^234/, "0");
-  return n(a).length >= 10 && n(a) === n(b);
-};
-
 export type ScheduleMonth = { month: string; label: string; due: string; state: "today" | "due" | "upcoming" };
 
 /**

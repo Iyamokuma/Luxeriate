@@ -9,7 +9,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { confirmPayment, startPlansPayment, startRegistrationPayment, type StartPaymentResult } from "@/lib/payments";
 import { checkBasket, openPlans, resolvePlace } from "@/lib/plans";
 import type { BasketItem } from "@/lib/basket";
-import { fieldErrors, normalisePhone, profileUpdateSchema } from "@/lib/validation";
+import { fieldErrors, profileUpdateSchema } from "@/lib/validation";
+import { normalisePhone } from "@/lib/phone";
 
 const plansToPay = z.array(z.object({ enrollmentId: z.uuid(), months: z.number().int().min(1).max(24) })).min(1).max(50);
 

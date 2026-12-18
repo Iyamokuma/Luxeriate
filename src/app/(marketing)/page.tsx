@@ -520,6 +520,10 @@ export default async function HomePage() {
                 } Someone else can collect for you with your authorisation.`,
               },
               {
+                q: "Can I join if I live outside Nigeria?",
+                a: `Yes. You can register from any country, with your own phone number and address. Prices and payments are in naira. Packages are ${delivery ? "collected or delivered" : "collected"} within Nigeria, so a relative or friend there can receive yours for you.`,
+              },
+              {
                 q: "When is each payment due?",
                 a: "Each month is due by its last day: 28 February, 31 March, 30 April and so on through October. There's no payment in December: November and December are paid together, by 30 November. Your first month is paid when you join, and you can pay ahead at any time.",
               },
